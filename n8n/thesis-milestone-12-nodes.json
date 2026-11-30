@@ -318,7 +318,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ aiFeedback: $json.candidates?.[0]?.content?.parts?.[0]?.text || 'Mốc đồ án đã hoàn thành đạt yêu cầu.' }) }}",
+        "jsonBody": "={{ (() => { const parts = $json.candidates?.[0]?.content?.parts ?? []; const aiFeedback = parts.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('').trim(); if (!aiFeedback) throw new Error('Gemini không trả nội dung phản hồi đồ án'); return JSON.stringify({ aiFeedback }); })() }}",
         "options": {
           "timeout": 15000
         }
