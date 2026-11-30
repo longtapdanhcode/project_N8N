@@ -123,7 +123,7 @@ Thiếu chỉ mục duy nhất thì workflow vẫn chạy nhưng không chặn �
 ### Ghép vào workflow điểm danh, đăng ký học phần, cảnh báo học vụ
 
 1. Import `templates/delivery-dedupe.json` để xem mẫu, chọn MongoDB credential cho các node MongoDB.
-2. Sao chép 12 node của mẫu vào workflow cần áp dụng: 8 node từ **Chuẩn bị chống trùng** đến các node trả 200/409/503, cùng **Chuẩn bị đánh dấu xong**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi** và **Trả 502 cho gửi lại**.
+2. Chỉ sao chép nhóm 12 node chống trùng vào workflow cần áp dụng. File mẫu có 18 node: 12 node chống trùng và 6 node minh họa dùng webhook, xác thực, xử lý và phản hồi riêng. Nhóm cần sao chép gồm 8 node từ **Chuẩn bị chống trùng** đến các node trả 200/409/503, cùng **Chuẩn bị đánh dấu xong**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi** và **Trả 502 cho gửi lại**.
 3. Trong **Chuẩn bị chống trùng**: đổi `SCOPE` thành tên riêng của workflow (ví dụ `attendance-offline-sync`) và đổi tên node webhook trong `$('Nhận sự kiện')` cho khớp.
 4. Nối sau bước kiểm tra HMAC: chữ ký hợp lệ → **Chuẩn bị chống trùng**; nhánh "lần đầu" của **Lần đầu nhận?** → bước xử lý đầu tiên của bạn.
 5. Bước cuối thành công → **Chuẩn bị đánh dấu xong** → **Đánh dấu đã xử lý** → node trả lời 200. Trong **Chuẩn bị đánh dấu xong**, đặt `response` bằng đúng nội dung workflow trả về (ví dụ `ack_token` của điểm danh) để lần gửi trùng nhận lại y nguyên.
