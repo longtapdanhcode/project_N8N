@@ -1,5 +1,5 @@
 {
-  "name": "VKU - Card 5.1 - FAQ Agent (12 nodes)",
+  "name": "VKU - Card 5.1 - FAQ Agent",
   "nodes": [
     {
       "id": "1",
@@ -7,16 +7,73 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        0,
+        -480,
         240
       ],
       "parameters": {
         "httpMethod": "POST",
         "path": "student-faq",
         "responseMode": "responseNode",
-        "options": {}
+        "options": {
+          "rawBody": true
+        }
       },
       "webhookId": "vku-student-faq"
+    },
+    {
+      "id": "13",
+      "name": "Kiểm tra HMAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 240],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst headers = item.json.headers;\nconst header = headers?.['x-signature'];\nconst signature = typeof header === 'string' ? header.replace(/^sha256=/i, '').trim() : '';\nconst secret = $env.WEBHOOK_SECRET;\nconst invalid = [{ json: { valid: false } }];\n\nif (!secret || headers?.['x-event-type'] !== 'FAQ_QUESTION' || !/^[0-9a-f]{64}$/i.test(signature) || !item.binary?.data) {\n  return invalid;\n}\n\nconst raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst expected = crypto.createHmac('sha256', secret).update(raw).digest();\nif (!crypto.timingSafeEqual(Buffer.from(signature, 'hex'), expected)) return invalid;\n\nlet body;\ntry {\n  body = JSON.parse(raw.toString('utf8'));\n} catch {\n  return invalid;\n}\nif (!body || typeof body !== 'object' || Array.isArray(body)) return invalid;\nreturn [{ json: { valid: true, body } }];"
+      }
+    },
+    {
+      "id": "14",
+      "name": "Chữ ký hợp lệ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [0, 240],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "valid-signature",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "15",
+      "name": "Trả lỗi 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [240, 440],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"invalid_signature\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
     },
     {
       "id": "2",
@@ -278,7 +335,36 @@
       "main": [
         [
           {
+            "node": "Kiểm tra HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kiểm tra HMAC": {
+      "main": [
+        [
+          {
+            "node": "Chữ ký hợp lệ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chữ ký hợp lệ?": {
+      "main": [
+        [
+          {
             "node": "Chuẩn hóa câu hỏi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trả lỗi 401",
             "type": "main",
             "index": 0
           }

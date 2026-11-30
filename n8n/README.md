@@ -1,6 +1,6 @@
 # Nối ba workflow của sinh viên với NestJS
 
-FAQ và mốc đồ án có 12 node; bài nộp có thêm bộ node chống trùng (24 node). Backend bổ sung API cho FAQ, bài nộp và mốc đồ án; ba luồng đăng ký học phần/điểm danh/cảnh báo của nhóm khác vẫn dùng API cũ.
+FAQ có 15 node, gồm các bước xác thực webhook. Mốc đồ án có 12 node và bài nộp có 24 node, gồm các bước chống trùng. Backend bổ sung API cho FAQ, bài nộp và mốc đồ án; ba luồng đăng ký học phần/điểm danh/cảnh báo của nhóm khác vẫn dùng API cũ.
 
 ## Chạy backend
 
@@ -51,7 +51,7 @@ FAQ: thay `YOUR_PROJECT` trong node Supabase bằng địa chỉ dự án, chọ
 
 Đồ án: chọn MongoDB credential, database `vku-ai-support`, collection `theses`. `thesisId` và `milestoneId` là các Mongo ObjectId 24 ký tự hex.
 
-Publish/activate các workflow trước khi gọi production webhook. Backend gửi `X-Signature` HMAC-SHA256 trên body gốc. Workflow bài nộp nhận body có `event: ASSIGNMENT_ANALYZED`; workflow đồ án nhận header `X-Event-Type: THESIS_MILESTONE_UPDATED`.
+Publish/activate các workflow trước khi gọi production webhook. Backend gửi `X-Signature` HMAC-SHA256 trên body gốc. Workflow FAQ bật **Raw Body** ở node **Nhận câu hỏi**, kiểm tra chữ ký và `X-Event-Type: FAQ_QUESTION`, rồi trả `401` nếu chữ ký thiếu hoặc sai. Payload hợp lệ đi tiếp với `history` và `searchQuery`. Workflow bài nộp nhận body có `event: ASSIGNMENT_ANALYZED`; workflow đồ án nhận header `X-Event-Type: THESIS_MILESTONE_UPDATED`.
 
 ## API và dữ liệu kiểm thử
 
