@@ -93,7 +93,7 @@ Backend gửi lại một sự kiện khi chắc n8n chưa xử lý xong (lỗi 
 
 ### Cách hoạt động
 
-Workflow ghi mã vào bộ sưu tập MongoDB `n8n_deliveries` (cùng database `vku-ai-support` với backend) trước khi làm việc thật:
+Workflow ghi mã vào bộ sưu tập MongoDB `n8n_deliveries` trước khi làm việc thật. Credential MongoDB trong n8n phải trỏ tới cùng database với `MONGO_URI` của backend. Docker Compose dùng `vku-ai-support` mặc định; khi chạy backend riêng, dùng tên database thực tế trong cấu hình.
 
 | Tình huống | Trả về |
 |---|---|
@@ -117,17 +117,19 @@ Thiếu chỉ mục duy nhất thì workflow vẫn chạy nhưng không chặn �
 
 ### Workflow trong repo
 
-- **Bài nộp** đã có bộ node này. Backend gửi `X-Delivery-Id: assignment:<submissionId>` cho mọi lần BullMQ thử lại, nên lần thử lại sau khi n8n đã chấm xong chỉ nhận lại kết quả, không gọi Gemini lần nữa. Chọn MongoDB credential cho 5 node MongoDB mới.
+- **Bài nộp** đã có bộ node này. Backend gửi `X-Delivery-Id: assignment:<submissionId>` cho mọi lần BullMQ thử lại, nên lần thử lại sau khi n8n đã chấm xong chỉ nhận lại kết quả, không gọi Gemini lần nữa. Gán cùng một MongoDB credential cho 4 node: **Đánh dấu đang xử lý**, **Tìm lần gửi trước**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi**.
 - **Mốc đồ án** và **FAQ**: backend gửi mã ngẫu nhiên và không tự gửi lại, nên chưa cần.
 
 ### Ghép vào workflow điểm danh, đăng ký học phần, cảnh báo học vụ
 
 1. Import `templates/delivery-dedupe.json` để xem mẫu, chọn MongoDB credential cho các node MongoDB.
-2. Copy 8 node từ **Chuẩn bị chống trùng** đến các node trả 200/409/503, cùng **Chuẩn bị đánh dấu xong**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi**, **Trả 502 cho gửi lại** vào workflow của bạn.
+2. Sao chép 12 node của mẫu vào workflow cần áp dụng: 8 node từ **Chuẩn bị chống trùng** đến các node trả 200/409/503, cùng **Chuẩn bị đánh dấu xong**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi** và **Trả 502 cho gửi lại**.
 3. Trong **Chuẩn bị chống trùng**: đổi `SCOPE` thành tên riêng của workflow (ví dụ `attendance-offline-sync`) và đổi tên node webhook trong `$('Nhận sự kiện')` cho khớp.
 4. Nối sau bước kiểm tra HMAC: chữ ký hợp lệ → **Chuẩn bị chống trùng**; nhánh "lần đầu" của **Lần đầu nhận?** → bước xử lý đầu tiên của bạn.
 5. Bước cuối thành công → **Chuẩn bị đánh dấu xong** → **Đánh dấu đã xử lý** → node trả lời 200. Trong **Chuẩn bị đánh dấu xong**, đặt `response` bằng đúng nội dung workflow trả về (ví dụ `ack_token` của điểm danh) để lần gửi trùng nhận lại y nguyên.
 6. Với mỗi bước có thể lỗi (HTTP, ghi dữ liệu, gửi email): Settings → On Error → *Continue (using error output)*, nối đầu ra lỗi vào **Bỏ đánh dấu khi lỗi**.
 
-Kiểm tra chữ ký: backend gửi `x-signature: sha256=<hex>`. Mã kiểm tra HMAC trong mẫu chấp nhận cả dạng có và không có tiền tố `sha256=`.
+Kiểm tra chữ ký: backend gửi `x-signature: sha256=<hex>`. Mã kiểm tra HMAC trong workflow Bài nộp chấp nhận cả dạng có và không có tiền tố `sha256=`.
+
+Trước khi Publish, dùng `db.n8n_deliveries.getIndexes()` để xác nhận `deliveryId_1` có `unique: true` và `expiresAt_1` có `expireAfterSeconds: 0`. Trên dữ liệu kiểm thử, gửi cùng sự kiện hai lần với cùng `X-Delivery-Id`. Lần thứ hai phải chạy node **Trả kết quả lần trước**, bỏ qua các bước xử lý nghiệp vụ.
 
