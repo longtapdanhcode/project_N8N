@@ -67,11 +67,23 @@ describe('Literal search (HTTP)', () => {
     app = module.createNestApplication();
     await app.init();
 
-    await connection.collection('students').insertMany([
-      { _id: '23IT+001', full_name: 'Sinh viên A.B', major: 'Ngành A.B' },
-      { _id: '23ITZ001', full_name: 'Sinh viên AXB', major: 'Ngành AXB' },
+    await connection.model<Student>(Student.name).insertMany([
+      {
+        _id: '23IT+001',
+        full_name: 'Sinh viên A.B',
+        major: 'Ngành A.B',
+        student_email: 'student-one@example.invalid',
+        advisor_email: 'advisor@example.invalid',
+      },
+      {
+        _id: '23ITZ001',
+        full_name: 'Sinh viên AXB',
+        major: 'Ngành AXB',
+        student_email: 'student-two@example.invalid',
+        advisor_email: 'advisor@example.invalid',
+      },
     ]);
-    await connection.collection('theses').insertMany([
+    await connection.model<Thesis>(Thesis.name).insertMany([
       { title: 'Đề tài A.B', studentId: '23IT+001' },
       { title: 'Đề tài AXB', studentId: '23ITZ001' },
     ]);
