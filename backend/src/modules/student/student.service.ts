@@ -1,4 +1,5 @@
 import { escapeRegex } from '../../common/escape-regex';
+import { readSearchFilter } from '../../common/search-filter';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -78,8 +79,8 @@ export class StudentService {
     const pageSize = Math.max(1, Number(options.pageSize || options.limit || 20));
     const query: Record<string, any> = {};
 
-    if (options.search && options.search.trim()) {
-      const q = options.search.trim();
+    const q = readSearchFilter(options.search);
+    if (q) {
       const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [
         { _id: regex },
@@ -89,8 +90,9 @@ export class StudentService {
       ];
     }
 
-    if (options.major) {
-      query.major = new RegExp(escapeRegex(options.major.trim()), 'i');
+    const major = readSearchFilter(options.major, 'major');
+    if (major) {
+      query.major = new RegExp(escapeRegex(major), 'i');
     }
 
     if (options.classId) {

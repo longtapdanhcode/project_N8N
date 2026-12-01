@@ -1,4 +1,5 @@
 import { escapeRegex } from '../../common/escape-regex';
+import { readSearchFilter } from '../../common/search-filter';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -138,8 +139,8 @@ export class AttendanceService {
     const pageSize = Math.max(1, Number(options.pageSize || 20));
     const query: Record<string, any> = {};
 
-    if (options.search && options.search.trim()) {
-      const q = options.search.trim();
+    const q = readSearchFilter(options.search);
+    if (q) {
       const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [{ _id: regex }, { full_name: regex }, { class_name: regex }];
     }

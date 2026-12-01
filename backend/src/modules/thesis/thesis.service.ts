@@ -1,4 +1,5 @@
 import { escapeRegex } from '../../common/escape-regex';
+import { readSearchFilter } from '../../common/search-filter';
 import {
   BadGatewayException,
   BadRequestException,
@@ -36,8 +37,8 @@ export class ThesisService {
     const pageSize = Math.max(1, Number(options.pageSize || 20));
     const query: Record<string, any> = {};
 
-    if (options.search && options.search.trim()) {
-      const q = options.search.trim();
+    const q = readSearchFilter(options.search);
+    if (q) {
       const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [
         { title: regex },
