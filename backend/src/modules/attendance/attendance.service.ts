@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../common/escape-regex';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
@@ -139,7 +140,7 @@ export class AttendanceService {
 
     if (options.search && options.search.trim()) {
       const q = options.search.trim();
-      const regex = new RegExp(q, 'i');
+      const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [{ _id: regex }, { full_name: regex }, { class_name: regex }];
     }
 
