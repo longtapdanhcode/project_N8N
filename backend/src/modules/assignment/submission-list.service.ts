@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../common/escape-regex';
 import {
   BadRequestException,
   Injectable,
@@ -35,7 +36,6 @@ export interface SubmissionListQuery {
   sortOrder?: string;
 }
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const iso = (v: unknown) =>
   v instanceof Date ? v.toISOString() : typeof v === 'string' ? v : null;
 const strings = (v: unknown) =>
