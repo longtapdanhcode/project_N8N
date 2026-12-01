@@ -90,7 +90,7 @@ export class StudentService {
     }
 
     if (options.major) {
-      query.major = new RegExp(options.major.trim(), 'i');
+      query.major = new RegExp(escapeRegex(options.major.trim()), 'i');
     }
 
     if (options.classId) {
