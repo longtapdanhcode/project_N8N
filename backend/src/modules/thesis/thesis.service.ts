@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../common/escape-regex';
 import {
   BadGatewayException,
   BadRequestException,
@@ -37,7 +38,7 @@ export class ThesisService {
 
     if (options.search && options.search.trim()) {
       const q = options.search.trim();
-      const regex = new RegExp(q, 'i');
+      const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [
         { title: regex },
         { studentId: regex },
