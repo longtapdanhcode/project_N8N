@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../common/escape-regex';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -79,7 +80,7 @@ export class StudentService {
 
     if (options.search && options.search.trim()) {
       const q = options.search.trim();
-      const regex = new RegExp(q, 'i');
+      const regex = new RegExp(escapeRegex(q), 'i');
       query.$or = [
         { _id: regex },
         { full_name: regex },
