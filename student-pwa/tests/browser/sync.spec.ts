@@ -25,6 +25,9 @@ async function queueCount(page: Page) {
   );
 }
 
+const attendanceButtons = (page: Page) =>
+  page.getByRole("article").getByRole("button", { name: "Điểm danh", exact: true });
+
 test.beforeEach(async ({ request }) => {
   await request.post("/api/_mock/control", { data: { reset: true } });
 });
@@ -36,9 +39,10 @@ test("offline attendance survives reload and drains in FIFO order on reconnect",
 }) => {
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await expect(
-    page.getByRole("button", { name: "Điểm danh", exact: true }),
-  ).toHaveCount(4);
+  await page.getByText("Thông tin sinh viên", { exact: true }).click();
+  await page.getByLabel("MSSV", { exact: true }).fill("23IT999");
+  await page.getByRole("button", { name: "Lưu thông tin" }).click();
+  await expect(attendanceButtons(page)).toHaveCount(4);
   await context.setOffline(true);
   await page
     .getByRole("article", { name: "Lập trình Web", exact: true })
@@ -58,9 +62,9 @@ test("offline attendance survives reload and drains in FIFO order on reconnect",
   await expect(page.getByText("Đã điểm danh", { exact: true })).toHaveCount(2);
   expect(await queueCount(page)).toBe(0);
   const events = await (await request.get("/api/_mock/events")).json();
-  expect(events.map((item: { lessonId: string }) => item.lessonId)).toEqual([
-    "web-20261012",
-    "db-20261012",
+  expect(events).toMatchObject([
+    { lessonId: "web-20261012", studentId: "23IT999" },
+    { lessonId: "db-20261012", studentId: "23IT999" },
   ]);
 });
 
@@ -74,14 +78,9 @@ test("online listener drains without Background Sync (Safari/iOS fallback)", asy
     });
   });
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Điểm danh", exact: true }),
-  ).toHaveCount(4);
+  await expect(attendanceButtons(page)).toHaveCount(4);
   await context.setOffline(true);
-  await page
-    .getByRole("button", { name: "Điểm danh", exact: true })
-    .first()
-    .click();
+  await attendanceButtons(page).first().click();
   await expect(page.getByText("Đang chờ 1 mục")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("Đã điểm danh", { exact: true })).toBeVisible();
@@ -94,10 +93,7 @@ test("failed delivery is visible, retained, and retry sends it only once", async
 }) => {
   await request.post("/api/_mock/control", { data: { failNext: 20 } });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "Điểm danh", exact: true })
-    .first()
-    .click();
+  await attendanceButtons(page).first().click();
   await expect(page.getByText("Lỗi · 1 mục chờ")).toBeVisible();
   expect(await queueCount(page)).toBe(1);
   await request.post("/api/_mock/control", { data: { failNext: 0 } });
@@ -130,10 +126,7 @@ test("service worker sync event drains while page is frozen", async ({
   await cdp.send("ServiceWorker.enable");
   await expect.poll(() => registrationId).not.toBe("");
   await context.setOffline(true);
-  await page
-    .getByRole("button", { name: "Điểm danh", exact: true })
-    .first()
-    .click();
+  await attendanceButtons(page).first().click();
   await expect(page.getByText("Chờ đồng bộ", { exact: true })).toBeVisible();
   await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
   try {

@@ -34,12 +34,25 @@ describe("backend workflow contracts", () => {
     await expect(getGrades("student-api-error")).rejects.toThrow("Máy chủ điểm đang lỗi");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("rejects class attendance without an MSSV before writing to the device", async () => {
+    const db = new StudentDB(`services-${crypto.randomUUID()}`);
+    try {
+      await expect(
+        queueClassAttendance(" ", section, "2026-10-12", "device-1", db),
+      ).rejects.toThrow("Nhập MSSV ở Hồ sơ");
+      expect(await db.timetable.count()).toBe(0);
+      expect(await db.syncQueue.count()).toBe(0);
+    } finally {
+      await db.delete();
+    }
+  });
+
   it("keeps offline attendance on HTTP 200 failure, retries with the original LWW timestamp, and prevents duplicate clicks", async () => {
     const db = new StudentDB(`services-${crypto.randomUUID()}`);
     try {
       await Promise.all([
-        queueClassAttendance("23IT112", section, "2026-10-12", "device-1", db),
-        queueClassAttendance("23IT112", section, "2026-10-12", "device-1", db),
+        queueClassAttendance(" 23IT999 ", section, "2026-10-12", "device-1", db),
+        queueClassAttendance("23IT999", section, "2026-10-12", "device-1", db),
       ]);
       expect(await db.syncQueue.count()).toBe(1);
       const original = (await db.syncQueue.toArray())[0];
@@ -47,7 +60,7 @@ describe("backend workflow contracts", () => {
         device_id: "device-1",
         records: [
           {
-            student_id: "23IT112",
+            student_id: "23IT999",
             class_section_id: "IT301-01",
             session_date: "2026-10-12",
             status: "PRESENT",
@@ -69,7 +82,7 @@ describe("backend workflow contracts", () => {
       expect(fetch.mock.calls[0][1].body).toBe(fetch.mock.calls[1][1].body);
       expect((await db.timetable.toArray())[0].attendance).toBe("confirmed");
       await queueClassAttendance(
-        "23IT112",
+        "23IT999",
         section,
         "2026-10-12",
         "device-1",

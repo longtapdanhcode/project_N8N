@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StudentDB, type SyncItem } from "../../src/lib/db";
+import { StudentDB, type SyncItem, type TimetableEntry } from "../../src/lib/db";
 import {
   enqueueMutation,
   flushQueue,
@@ -114,26 +114,46 @@ describe("persistent FIFO sync queue", () => {
     expect(applied.size).toBe(1);
     expect(await db.syncQueue.count()).toBe(0);
   });
+  const lesson: TimetableEntry = {
+    id: "lesson",
+    studentId: "23IT999",
+    classSectionId: "IT301-01",
+    course: "Web",
+    code: "IT301",
+    date: "2026-10-12",
+    start: "07:00",
+    end: "09:30",
+    room: "A301",
+    lecturer: "Trần Quốc Huy",
+    attendance: "not-marked",
+    updatedAt: 0,
+  };
+
+  it.each([
+    [{ studentId: " " }, "Nhập MSSV ở Hồ sơ"],
+    [{ classSectionId: undefined }, "Buổi này chưa mở điểm danh"],
+  ] as const)("rejects incomplete real attendance before enqueueing", async (fields, error) => {
+    await db.timetable.put({ ...lesson, ...fields });
+    await expect(queueAttendance(lesson.id, db, "demo-id")).rejects.toThrow(error);
+    expect(await db.syncQueue.count()).toBe(0);
+    expect((await db.timetable.get(lesson.id))?.attendance).toBe("not-marked");
+  });
+
   it("atomically marks pending and ignores duplicate attendance clicks", async () => {
-    await db.timetable.put({
-      id: "lesson",
-      studentId: "23IT999",
-      classSectionId: "IT301-01",
-      course: "Web",
-      code: "IT301",
-      date: "2026-10-12",
-      start: "07:00",
-      end: "09:30",
-      room: "A301",
-      lecturer: "Trần Quốc Huy",
-      attendance: "not-marked",
-      updatedAt: 0,
-    });
+    await db.timetable.put(lesson);
     await Promise.all([
       queueAttendance("lesson", db),
       queueAttendance("lesson", db),
     ]);
     expect(await db.syncQueue.count()).toBe(1);
+    expect(await db.syncQueue.toArray()).toEqual([
+      expect.objectContaining({
+        url: expect.stringContaining("/attendance/offline-sync"),
+        body: expect.objectContaining({
+          records: [expect.objectContaining({ student_id: "23IT999" })],
+        }),
+      }),
+    ]);
     expect((await db.timetable.get("lesson"))?.attendance).toBe("pending");
     await flushQueue(db, async () => {});
     expect((await db.timetable.get("lesson"))?.attendance).toBe("confirmed");
