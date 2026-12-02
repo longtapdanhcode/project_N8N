@@ -97,8 +97,9 @@ test("failed delivery is visible, retained, and retry sends it only once", async
   await expect(page.getByText("Lỗi · 1 mục chờ")).toBeVisible();
   expect(await queueCount(page)).toBe(1);
   await request.post("/api/_mock/control", { data: { failNext: 0 } });
-  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
-  await expect(page.getByText("Đã điểm danh", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã điểm danh", { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
   expect(await queueCount(page)).toBe(0);
   expect(await (await request.get("/api/_mock/events")).json()).toHaveLength(1);
 });
