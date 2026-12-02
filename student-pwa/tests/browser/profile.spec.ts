@@ -10,27 +10,31 @@ for (const width of [375, 1280]) {
   test.describe(`student profile at ${width}px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
-    test("waits for a saved MSSV before loading grades", async ({ page }) => {
-      test.skip(!realBuild || portal, "Requires the real standalone PWA build.");
-      const requests: string[] = [];
-      await page.route("**/api/students/**", async (route) => {
-        requests.push(new URL(route.request().url()).pathname);
-        await route.fulfill({ json: { grades: [] } });
+    test.describe("standalone", () => {
+      test.use({ serviceWorkers: "block" });
+
+      test("waits for a saved MSSV before loading grades", async ({ page }) => {
+        test.skip(!realBuild || portal, "Requires the real standalone PWA build.");
+        const requests: string[] = [];
+        await page.route("**/api/students/**", async (route) => {
+          requests.push(new URL(route.request().url()).pathname);
+          await route.fulfill({ json: { grades: [] } });
+        });
+
+        await page.goto("/#grades");
+        await expect(page.getByText(/Nhập MSSV ở Hồ sơ/)).toBeVisible();
+        expect(requests).toEqual([]);
+        expect(await hasNoHorizontalOverflow(page)).toBe(true);
+
+        await page.getByText("Thông tin sinh viên", { exact: true }).click();
+        const studentId = page.getByLabel("MSSV", { exact: true });
+        await expect(studentId).toHaveValue("");
+        await studentId.fill("23IT876");
+        await page.getByRole("button", { name: "Lưu thông tin" }).click();
+        await expect(page.getByText("Chưa có điểm trong học kỳ này.")).toBeVisible();
+        expect(requests).toEqual(["/api/students/23IT876"]);
+        expect(await hasNoHorizontalOverflow(page)).toBe(true);
       });
-
-      await page.goto("/#grades");
-      await expect(page.getByText(/Nhập MSSV ở Hồ sơ/)).toBeVisible();
-      expect(requests).toEqual([]);
-      expect(await hasNoHorizontalOverflow(page)).toBe(true);
-
-      await page.getByText("Thông tin sinh viên", { exact: true }).click();
-      const studentId = page.getByLabel("MSSV", { exact: true });
-      await expect(studentId).toHaveValue("");
-      await studentId.fill("23IT876");
-      await page.getByRole("button", { name: "Lưu thông tin" }).click();
-      await expect(page.getByText("Chưa có điểm trong học kỳ này.")).toBeVisible();
-      expect(requests).toEqual(["/api/students/23IT876"]);
-      expect(await hasNoHorizontalOverflow(page)).toBe(true);
     });
 
     test("keeps the signed-in identity over stale profile data, including offline reload", async ({
