@@ -1,19 +1,19 @@
 // All application HTTP calls live here, shared by the page and service worker.
 import type { TimetableEntry, SyncItem } from "./db";
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
+export interface PortalSession {
+  role: string;
+  username: string;
+  studentId?: string;
+  email?: string;
+  name: string;
+  expires: number;
+}
+
 export async function portalSession() {
   const res = await fetch("/api/session", { cache: "no-store" });
   if (!res.ok) throw new Error("Phiên đăng nhập đã hết hạn.");
-  return res.json() as Promise<{
-    session: {
-      role: string;
-      username: string;
-      studentId?: string;
-      email?: string;
-      name: string;
-      expires: number;
-    };
-  }>;
+  return res.json() as Promise<{ session: PortalSession }>;
 }
 export async function logoutPortal() {
   const res = await fetch("/api/session", { method: "DELETE" });

@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { portalSession } from "../lib/api";
-export function PortalGate({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false);
+import { portalSession, type PortalSession } from "../lib/api";
+
+export function PortalGate({
+  children,
+}: {
+  children: (session: PortalSession) => ReactNode;
+}) {
+  const [activeSession, setActiveSession] = useState<PortalSession | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     void (async () => {
@@ -12,7 +17,7 @@ export function PortalGate({ children }: { children: ReactNode }) {
             sessionStorage.getItem("vku-offline-session") || "null",
           );
           if (saved?.role === "student" && saved.expires > Date.now()) {
-            setReady(true);
+            setActiveSession(saved);
             return;
           }
           throw new Error(
@@ -25,19 +30,7 @@ export function PortalGate({ children }: { children: ReactNode }) {
           return;
         }
         sessionStorage.setItem("vku-offline-session", JSON.stringify(session));
-        const profile =
-          JSON.parse(localStorage.getItem("vku-profile") || "null") || {};
-        const studentId = session.studentId || session.username;
-        localStorage.setItem(
-          "vku-profile",
-          JSON.stringify({
-            ...profile,
-            studentId,
-            email: session.email || (profile.studentId === studentId ? profile.email || "" : ""),
-            semester: profile.semester || "2026-2027-1",
-          }),
-        );
-        setReady(true);
+        setActiveSession(session);
       } catch {
         setError(
           "Chưa xác nhận được phiên đăng nhập. Hãy kết nối mạng và đăng nhập lại.",
@@ -45,8 +38,8 @@ export function PortalGate({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
-  return ready ? (
-    children
+  return activeSession ? (
+    children(activeSession)
   ) : (
     <main>
       {error ? (

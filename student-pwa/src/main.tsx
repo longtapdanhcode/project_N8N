@@ -14,7 +14,11 @@ import { PortalGate } from "./components/PortalGate";
 
 createRoot(document.getElementById("app")!).render(
   <React.StrictMode>
-    {import.meta.env.VITE_PORTAL === "true" ? <PortalGate><App /></PortalGate> : <App />}
+    {import.meta.env.VITE_PORTAL === "true" ? (
+      <PortalGate>{(session) => <App session={session} />}</PortalGate>
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 );
 

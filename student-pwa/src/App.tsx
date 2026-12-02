@@ -11,7 +11,7 @@ import {
   USE_MOCK,
   logoutPortal,
   type Grade,
-  type Profile,
+  type PortalSession,
 } from "./lib/api";
 import {
   Registration,
@@ -24,6 +24,7 @@ import { Timetable } from "./components/Timetable";
 import { SyncStatus } from "./components/SyncStatus";
 import { startSync } from "./lib/sync";
 import { disablePush } from "./lib/push";
+import { loadProfile } from "./lib/profile";
 
 const TABS: readonly string[] = [
   "schedule",
@@ -96,20 +97,8 @@ function Grades({ studentId }: { studentId: string }) {
   );
 }
 
-export function App() {
-  const [profile, setProfile] = useState<Profile>(() => {
-    try {
-      return (
-        JSON.parse(localStorage.getItem("vku-profile") || "null") || {
-          studentId: "23IT112",
-          email: "",
-          semester: "2026-2027-1",
-        }
-      );
-    } catch {
-      return { studentId: "23IT112", email: "", semester: "2026-2027-1" };
-    }
-  });
+export function App({ session }: { session?: PortalSession }) {
+  const [profile, setProfile] = useState(() => loadProfile(localStorage, session));
   const [draft, setDraft] = useState(profile);
   const [online, setOnline] = useState(navigator.onLine);
   const [swError, setSwError] = useState(false);
@@ -117,7 +106,8 @@ export function App() {
   // Mở thẳng tab từ #hash (ví dụ thông báo đẩy trỏ tới #assignments).
   const [tab, setTab] = useState(() => {
     const fromHash = window.location.hash.slice(1);
-    return TABS.includes(fromHash) ? fromHash : USE_MOCK ? "schedule" : "attendance";
+    if (TABS.includes(fromHash) && (fromHash !== "schedule" || USE_MOCK)) return fromHash;
+    return USE_MOCK ? "schedule" : "attendance";
   });
   useEffect(startSync, []);
   useEffect(() => {
@@ -182,7 +172,7 @@ export function App() {
             <p className="workspace-label">VKU / KHÔNG GIAN HỌC TẬP</p>
             <h1>Học tập</h1>
             <p className="muted">
-              MSSV <span className="separator">/</span> {profile.studentId}
+              MSSV <span className="separator">/</span> {profile.studentId || "Chưa có"}
             </p>
           </div>
           <span className="semester">Học kỳ I · 2026–2027</span>
@@ -195,7 +185,7 @@ export function App() {
               e.preventDefault();
               const saved = {
                 ...draft,
-                studentId: draft.studentId.trim(),
+                studentId: session ? profile.studentId : draft.studentId.trim(),
                 email: draft.email.trim(),
               };
               localStorage.setItem("vku-profile", JSON.stringify(saved));
@@ -203,14 +193,15 @@ export function App() {
             }}
           >
             <p className="help">
-              MSSV lấy từ tài khoản đăng nhập. Kiểm tra email và học kỳ trước khi đăng ký học phần.
+              {session ? "MSSV lấy từ tài khoản đăng nhập." : "Nhập MSSV của bạn và lưu hồ sơ."}
+              {" "}Kiểm tra email và học kỳ trước khi đăng ký học phần.
             </p>
             <label className="field">
               MSSV
               <input
                 required
                 maxLength={100}
-                readOnly={import.meta.env.VITE_PORTAL === "true"}
+                readOnly={!!session}
                 value={draft.studentId}
                 onChange={(e) =>
                   setDraft({ ...draft, studentId: e.target.value })
@@ -288,15 +279,23 @@ export function App() {
             </button>
           ))}
         </nav>
-        <div key={`${tab}:${profile.studentId}`}>
-          {tab === "grades" && <Grades studentId={profile.studentId} />}
-          {tab === "schedule" && USE_MOCK && <Timetable studentId={profile.studentId} />}
-          {tab === "attendance" && <Attendance profile={profile} />}
-          {tab === "registration" && <Registration profile={profile} />}
-          {tab === "faq" && <FAQ profile={profile} />}
-          {tab === "assignments" && <Assignments profile={profile} />}
-          {tab === "theses" && <Theses profile={profile} />}
-        </div>
+        {!profile.studentId ? (
+          <p className="notice" role="status">
+            {session
+              ? "Tài khoản chưa có MSSV. Hãy đăng nhập lại."
+              : "Nhập MSSV ở Hồ sơ (Thông tin sinh viên) để tiếp tục."}
+          </p>
+        ) : (
+          <div key={`${tab}:${profile.studentId}`}>
+            {tab === "grades" && <Grades studentId={profile.studentId} />}
+            {tab === "schedule" && USE_MOCK && <Timetable studentId={profile.studentId} />}
+            {tab === "attendance" && <Attendance profile={profile} />}
+            {tab === "registration" && <Registration profile={profile} />}
+            {tab === "faq" && <FAQ profile={profile} />}
+            {tab === "assignments" && <Assignments profile={profile} />}
+            {tab === "theses" && <Theses profile={profile} />}
+          </div>
+        )}
         <footer>
           <span>VKU · Cổng sinh viên</span>
           <span>
