@@ -290,7 +290,7 @@ export function App() {
         </nav>
         <div key={`${tab}:${profile.studentId}`}>
           {tab === "grades" && <Grades studentId={profile.studentId} />}
-          {tab === "schedule" && <Timetable />}
+          {tab === "schedule" && USE_MOCK && <Timetable studentId={profile.studentId} />}
           {tab === "attendance" && <Attendance profile={profile} />}
           {tab === "registration" && <Registration profile={profile} />}
           {tab === "faq" && <FAQ profile={profile} />}

@@ -1,5 +1,5 @@
 import { db, type StudentDB, type SyncItem } from "./db";
-import { apiUrl, sendMutation } from "./api";
+import { apiUrl, sendMutation, USE_MOCK } from "./api";
 
 const LEASE_MS = 30_000; // HTTP timeout is 10s. Expiry recovers a killed tab/worker.
 export interface FlushResult {
@@ -28,9 +28,12 @@ export async function enqueueMutation(
   });
 }
 
+export class AttendanceInputError extends Error {}
+
 export async function queueAttendance(
   entityId: string,
   database: StudentDB = db,
+  demoStudentId?: string,
 ) {
   // Atomic pending marker + enqueue; repeated clicks/tabs cannot create duplicate attendance.
   return database.transaction(
@@ -39,8 +42,16 @@ export async function queueAttendance(
     database.syncQueue,
     async () => {
       const lesson = await database.timetable.get(entityId);
-      if (!lesson) throw new Error("Không tìm thấy buổi học trên thiết bị.");
+      if (!lesson) throw new AttendanceInputError("Không tìm thấy buổi học trên thiết bị.");
       if (lesson.attendance !== "not-marked") return;
+      if (!lesson.classSectionId && !USE_MOCK) {
+        throw new AttendanceInputError("Buổi này chưa mở điểm danh.");
+      }
+      const studentId = lesson.studentId?.trim() ||
+        (!lesson.classSectionId && USE_MOCK ? demoStudentId?.trim() : "");
+      if (!studentId) {
+        throw new AttendanceInputError("Nhập MSSV ở Hồ sơ trước khi điểm danh.");
+      }
       await enqueueMutation(
         {
           method: "POST",
@@ -53,7 +64,7 @@ export async function queueAttendance(
                 device_id: lesson.deviceId || `pwa-${crypto.randomUUID()}`,
                 records: [
                   {
-                    student_id: lesson.studentId,
+                    student_id: studentId,
                     class_section_id: lesson.classSectionId,
                     session_date: lesson.date,
                     status: "PRESENT",
@@ -61,7 +72,7 @@ export async function queueAttendance(
                   },
                 ],
               }
-            : { studentId: "23IT112", lessonId: entityId, attended: true },
+            : { studentId, lessonId: entityId, attended: true },
         },
         database,
       );
@@ -77,9 +88,13 @@ export async function queueClassAttendance(
   deviceId: string,
   database: StudentDB = db,
 ) {
-  if (!studentId.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date))
-    throw new Error("MSSV hoặc ngày học không hợp lệ.");
-  const id = `${studentId}:${section.id}:${date}`;
+  const normalizedId = studentId.trim();
+  if (!normalizedId)
+    throw new AttendanceInputError("Nhập MSSV ở Hồ sơ trước khi điểm danh.");
+  if (!section.id) throw new AttendanceInputError("Buổi này chưa mở điểm danh.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new AttendanceInputError("Ngày học không hợp lệ.");
+  const id = `${normalizedId}:${section.id}:${date}`;
   await database.transaction(
     "rw",
     database.timetable,
@@ -88,7 +103,7 @@ export async function queueClassAttendance(
       if (!(await database.timetable.get(id)))
         await database.timetable.add({
           id,
-          studentId,
+          studentId: normalizedId,
           classSectionId: section.id,
           deviceId,
           course: section.course_name,

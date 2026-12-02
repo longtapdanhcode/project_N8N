@@ -117,6 +117,8 @@ describe("persistent FIFO sync queue", () => {
   it("atomically marks pending and ignores duplicate attendance clicks", async () => {
     await db.timetable.put({
       id: "lesson",
+      studentId: "23IT999",
+      classSectionId: "IT301-01",
       course: "Web",
       code: "IT301",
       date: "2026-10-12",

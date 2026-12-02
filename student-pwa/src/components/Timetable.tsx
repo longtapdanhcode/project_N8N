@@ -8,10 +8,10 @@ import {
   todayIso,
   weekLabel,
 } from "../lib/timetable";
-import { queueAttendance } from "../lib/syncQueue";
+import { AttendanceInputError, queueAttendance } from "../lib/syncQueue";
 import { scheduleSync } from "../lib/sync";
 
-export function Timetable() {
+export function Timetable({ studentId }: { studentId: string }) {
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const entries = useLiveQuery(() =>
@@ -22,12 +22,15 @@ export function Timetable() {
   );
   const queue = useLiveQuery(() => db.syncQueue.toArray());
   const markAttendance = async (id: string) => {
+    setError("");
     try {
-      await queueAttendance(id);
+      await queueAttendance(id, db, studentId);
       scheduleSync();
-    } catch {
+    } catch (error) {
       setError(
-        "Chưa lưu được điểm danh. Kiểm tra dung lượng thiết bị và thử lại.",
+        error instanceof AttendanceInputError
+          ? error.message
+          : "Chưa lưu được điểm danh. Kiểm tra dung lượng thiết bị và thử lại.",
       );
     }
   };
