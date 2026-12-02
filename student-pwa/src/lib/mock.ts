@@ -57,7 +57,7 @@ export const mockTimetable: TimetableEntry[] = [
 // This file is only imported by Vite config, never bundled into the application.
 export function mockApiPlugin(base: string): Plugin {
   const lessons = structuredClone(mockTimetable);
-  const receipts = new Map<string, { id: string; lessonId: string }>();
+  const receipts = new Map<string, { id: string; lessonId: string; studentId: string }>();
   const sections = [
     {
       id: "IT301-23IT2",
@@ -296,13 +296,14 @@ export function mockApiPlugin(base: string): Plugin {
             return;
           }
           const lesson = lessons.find((item) => item.id === body.lessonId);
-          if (!lesson || body.studentId !== "23IT112") {
+          const studentId = typeof body.studentId === "string" ? body.studentId.trim() : "";
+          if (!lesson || !studentId) {
             res.statusCode = 400;
             res.end(JSON.stringify({ message: "Invalid attendance" }));
             return;
           }
           lesson.attendance = "confirmed";
-          const receipt = { id: key, lessonId: lesson.id };
+          const receipt = { id: key, lessonId: lesson.id, studentId };
           receipts.set(key, receipt);
           res.end(JSON.stringify(receipt));
         } catch {
