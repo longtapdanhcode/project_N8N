@@ -221,5 +221,5 @@ Dự án tích hợp sẵn các kịch bản kiểm thử độc lập:
 
 ## 7. Tài liệu & Kiểm toán Kiến trúc
 
-Xem [báo cáo kiểm toán kiến trúc và vận hành](./PROJECT_AUDIT.md) để đối chiếu các thành phần, API nghiệp vụ và điều kiện triển khai.
+Xem [báo cáo kiểm toán kiến trúc và vận hành](./PROJECT_AUDIT.md) để đối chiếu các thành phần, API nghiệp vụ và điều kiện triển khai. Xem [các bước kiểm tra cấu hình và triển khai](./docs/deployment-verification.md) khi nghiệm thu môi trường.
 

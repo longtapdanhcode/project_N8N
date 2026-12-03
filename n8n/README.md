@@ -53,6 +53,10 @@ FAQ: thay `YOUR_PROJECT` trong node Supabase bằng địa chỉ dự án, chọ
 
 Publish/activate các workflow trước khi gọi production webhook. Backend gửi `X-Signature` HMAC-SHA256 trên body gốc. Workflow FAQ bật **Raw Body** ở node **Nhận câu hỏi**, kiểm tra chữ ký và `X-Event-Type: FAQ_QUESTION`, rồi trả `401` nếu chữ ký thiếu hoặc sai. Payload hợp lệ đi tiếp với `history` và `searchQuery`. Workflow bài nộp nhận body có `event: ASSIGNMENT_ANALYZED`; workflow đồ án nhận header `X-Event-Type: THESIS_MILESTONE_UPDATED`.
 
+## Kiểm thử chữ ký FAQ
+
+Chạy `node scripts/test-n8n-faq-hmac.mjs` từ thư mục gốc khi Docker đang chạy. Script tạo n8n 2.41.7 tạm, ký dữ liệu mẫu bằng khóa ngẫu nhiên và kiểm tra ba ca. Thiếu hoặc sai chữ ký phải trả HTTP 401. Chữ ký đúng phải đi qua node **Tạo embedding**, dùng endpoint giả lập để đối chiếu truy vấn đã chuẩn hóa. Script dọn container sau khi chạy.
+
 ## API và dữ liệu kiểm thử
 
 | API | Mục đích |
