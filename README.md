@@ -221,6 +221,5 @@ Dự án tích hợp sẵn các kịch bản kiểm thử độc lập:
 
 ## 7. Tài liệu & Kiểm toán Kiến trúc
 
-Để biết thêm thông tin chi tiết về kiến trúc phân tầng, phân tích bảo mật, sơ đồ lớp và đánh giá vận hành chi tiết, vui lòng xem:
-👉 **[PROJECT_AUDIT.md](./PROJECT_AUDIT.md)**: *Báo cáo toàn diện về kiến trúc, kho mã nguồn và kiểm toán hệ thống VKU AI System.*
+Xem [báo cáo kiểm toán kiến trúc và vận hành](./PROJECT_AUDIT.md) để đối chiếu các thành phần, API nghiệp vụ và điều kiện triển khai.
 
