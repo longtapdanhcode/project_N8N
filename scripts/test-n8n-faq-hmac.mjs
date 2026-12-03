@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -63,6 +63,8 @@ createServer(async (req, res) => {
 const container = "vku-faq-hmac-" + randomBytes(8).toString("hex");
 const secret = randomBytes(32).toString("hex");
 const temp = mkdtempSync(join(tmpdir(), "vku-faq-hmac-"));
+const fixture = join(temp, "workflow.json");
+const mock = join(temp, "embed.mjs");
 const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 180_000 }).trim();
 let created = false;
@@ -79,8 +81,6 @@ async function request(url, options, timeout = 1500) {
 }
 
 try {
-  const fixture = join(temp, "workflow.json");
-  const mock = join(temp, "embed.mjs");
   writeFileSync(fixture, JSON.stringify({
     id: "vkuFaqHmacSmoke",
     name: "VKU FAQ HMAC smoke",
@@ -165,6 +165,8 @@ try {
   try {
     if (created) docker("rm", "-fv", container);
   } finally {
-    rmSync(temp, { recursive: true, force: true });
+    rmSync(fixture, { force: true });
+    rmSync(mock, { force: true });
+    rmdirSync(temp);
   }
 }
