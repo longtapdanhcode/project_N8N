@@ -20,7 +20,7 @@ const nodes = keep.map((name) => {
 });
 const embedding = nodes.at(-1);
 assert.equal(embedding.type, "n8n-nodes-base.httpRequest");
-embedding.parameters.url = "http://127.0.0.1:5679/embed";
+embedding.parameters.url = "http://127.0.0.1:5680/embed";
 embedding.parameters.authentication = "none";
 delete embedding.parameters.genericAuthType;
 delete embedding.credentials;
@@ -57,7 +57,7 @@ createServer(async (req, res) => {
   const input = JSON.parse(raw);
   res.writeHead(200, { "Content-Type": "application/json" })
     .end(JSON.stringify({ text: input.content.parts[0].text, dimensions: input.embedContentConfig.outputDimensionality }));
-}).listen(5679, "127.0.0.1");
+}).listen(5680, "127.0.0.1");
 `;
 
 const container = "vku-faq-hmac-" + randomBytes(8).toString("hex");
