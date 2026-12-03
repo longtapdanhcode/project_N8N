@@ -1,0 +1,425 @@
+{
+  "name": "VKU - Luong Canh bao Hoc vu (Switch & Advisor Email)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "academic-warning-alert",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "465a2fa8-0ab9-4c4f-bc87-3cdd78574207",
+      "name": "1. Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "1e823c84-ae2b-41d5-9584-4d69a88db901"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst signature = String(item.json.headers?.['x-signature'] || '').replace(/^sha256=/i, '').trim();\nconst secret = $env.WEBHOOK_SECRET;\nif (!secret) throw new Error('503: Chưa cấu hình khóa webhook.');\nlet raw;\nif (item.binary?.data) raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nelse raw = Buffer.from(typeof item.json.body === 'string' ? item.json.body : JSON.stringify(item.json.body ?? {}));\nconst expected = crypto.createHmac('sha256', secret).update(raw).digest();\nconst valid = item.json.headers?.['x-event-type'] === \"ACADEMIC_WARNING_ALERT\" && /^[0-9a-f]{64}$/i.test(signature) && crypto.timingSafeEqual(Buffer.from(signature, 'hex'), expected);\nlet payload = {};\nif (valid) { try { payload = JSON.parse(raw.toString('utf8')); } catch { throw new Error('400: JSON không hợp lệ.'); } }\nif (!valid) throw new Error('401: Chữ ký webhook không hợp lệ.');\nif (!payload || typeof payload.student_id !== 'string' || !payload.student_id.trim()) throw new Error('400: Thiếu dữ liệu bắt buộc.');\n\nif (![payload.gpa,payload.absent_rate,payload.failed_credits].every(x=>typeof x==='number' && Number.isFinite(x)) || payload.gpa<0 || payload.gpa>4 || payload.absent_rate<0 || payload.absent_rate>100 || payload.failed_credits<0) throw new Error('400: Chỉ số học vụ không hợp lệ.');\nreturn [{json:payload}];"
+      },
+      "id": "a8cb5aaf-d62d-40a6-8658-3ae23c5841ff",
+      "name": "2. Parse Aggregation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const s=$input.first().json;\nlet tier='NONE';\nif(s.gpa<1 || s.absent_rate>=40 || s.failed_credits>=16) tier='CRITICAL';\nelse if(s.gpa<1.5 || s.absent_rate>=30 || s.failed_credits>=12) tier='LEVEL_2';\nelse if(s.gpa<2 || s.absent_rate>=20 || s.failed_credits>=8) tier='LEVEL_1';\nif(tier!=='NONE' && ![s.advisor_email,s.student_email].every(x=>typeof x==='string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x))) throw new Error('400: Thiếu địa chỉ email nhận cảnh báo.');\nreturn [{json:{...s,warning_tier:tier,success:true,skipped:tier==='NONE'}}];"
+      },
+      "id": "fe20a611-f608-4d5a-b872-19c51cc091c2",
+      "name": "3. Evaluate Risk Tier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "640afd95-f096-45cf-85d2-16ffffc50fd1",
+                    "leftValue": "={{ $json.warning_tier }}",
+                    "rightValue": "CRITICAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "34f36748-c325-4049-a9cb-1b05040e7ab4",
+                    "leftValue": "={{ $json.warning_tier }}",
+                    "rightValue": "LEVEL_2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "43133b16-7829-403a-aeb5-c26041542758",
+                    "leftValue": "={{ $json.warning_tier }}",
+                    "rightValue": "LEVEL_1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "08721909-2048-4526-aede-6212a73fce95",
+      "name": "4. Switch By Warning Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        656,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.first().json;\nreturn [{\n  json: {\n    ...s,\n    email_subject: `[KHẨN CẤP - NGUY CƠ ĐÌNH CHỈ] Hồ sơ sinh viên ${s.student_id} - ${s.full_name}`,\n    email_header_color: '#dc2626',\n    severity_title: 'MỨC ĐỘ NGUY HIỂM: NGUY CƠ BUỘC THÔI HỌC / ĐÌNH CHỈ',\n    action_advice: 'Kính đề nghị Cố vấn học tập triệu tập sinh viên đối thoại khẩn trong vòng 48h và lập biên bản bảo lưu/can thiệp.'\n  }\n}];"
+      },
+      "id": "3d7a738f-68a7-409d-8ded-05791dc71893",
+      "name": "5. Format Critical Dossier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.first().json;\nreturn [{\n  json: {\n    ...s,\n    email_subject: `[CẢNH BÁO HỌC VỤ MỨC 2] Thông báo học vụ sinh viên ${s.student_id} - ${s.full_name}`,\n    email_header_color: '#ea580c',\n    severity_title: 'MỨC ĐỘ 2: CẢNH BÁO HỌC VỤ CẤP TRƯỜNG',\n    action_advice: 'Đề nghị Cố vấn xếp lịch tư vấn học tập, giới hạn số tín chỉ đăng ký học kỳ tiếp theo tối đa 14 tín chỉ.'\n  }\n}];"
+      },
+      "id": "6c24b42d-94b4-4ea6-b1ec-b0baef03de65",
+      "name": "6. Format Level 2 Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.first().json;\nreturn [{\n  json: {\n    ...s,\n    email_subject: `[CẢNH BÁO HỌC VỤ MỨC 1] Nhắc nhở chuyên cần sinh viên ${s.student_id} - ${s.full_name}`,\n    email_header_color: '#ca8a04',\n    severity_title: 'MỨC ĐỘ 1: NHẮC NHỞ HỌC TẬP & CHUYÊN CẦN',\n    action_advice: 'Đề nghị CVHT gửi lời nhắc nhở sinh viên tập trung cải thiện điểm số và đi học đầy đủ trước kỳ thi kết thúc học phần.'\n  }\n}];"
+      },
+      "id": "cc9c11f6-866b-4b02-b939-01949561758b",
+      "name": "7. Format Level 1 Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('3. Evaluate Risk Tier').first().json.advisor_email }}",
+        "subject": "={{ $json.email_subject }}",
+        "message": "=<div style='font-family: Arial, sans-serif; padding: 20px; border-left: 6px solid {{ $json.email_header_color }};'><h2>HỆ THỐNG CẢNH BÁO HỌC VỤ VKU</h2><p><b>Kính gửi Thầy/Cô Cố vấn học tập,</b></p><p>Hệ thống tự động phát hiện sinh viên thuộc danh sách cảnh báo:</p><ul><li><b>Họ và tên:</b> {{ $('3. Evaluate Risk Tier').first().json.full_name }} (MSSV: {{$('3. Evaluate Risk Tier').first().json.student_id }})</li><li><b>Điểm trung bình (GPA):</b> <span style='color:red;'>{{ $('3. Evaluate Risk Tier').first().json.gpa.toFixed(2) }}</span></li><li><b>Tỷ lệ vắng mặt:</b> <span style='color:red;'>{{ $('3. Evaluate Risk Tier').first().json.absent_rate.toFixed(1) }}%</span></li><li><b>Số tín chỉ nợ:</b> {{ $('3. Evaluate Risk Tier').first().json.failed_credits }} tín chỉ</li><li><b>Xếp loại rủi ro:</b> {{ $json.severity_title }}</li></ul><p><b>Biện pháp xử lý đề xuất:</b> {{ $json.action_advice }}</p></div>",
+        "options": {}
+      },
+      "id": "eb41381b-8aca-438c-b61f-ef294658b074",
+      "name": "8. Send Advisor Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1168,
+        160
+      ],
+      "webhookId": "29da39eb-b684-4c57-b1a9-d9f9b540d483",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('2. Parse Aggregation').first().json.student_email }}",
+        "subject": "=[VKU] Thông báo Tình trạng Học vụ & Chuyên cần - {{ $('2. Parse Aggregation').item.json.student_email }}",
+        "message": "=<h3>THÔNG BÁO TÌNH TRẠNG HỌC VỤ TỪ PHÒNG ĐÀO TẠO VKU</h3>\n<p>Chào sinh viên <b>{{ $('2. Parse Aggregation').item.json.full_name }}</b>,</p>\n<p>Bạn nhận được thông báo này do có kết quả học tập và chuyên cần nằm trong diện cảnh báo:</p>\n<ul>\n  <li>GPA: {{ $('2. Parse Aggregation').item.json.gpa.toFixed(2) }}</li>\n  <li>Tỷ lệ vắng: {{ $('2. Parse Aggregation').item.json.absent_rate.toFixed(1) }}%</li>\n</ul>\n<p>Vui lòng chủ động liên hệ Thầy/Cô Cố vấn học tập ({{ $('2. Parse Aggregation').item.json.advisor_email }}) để được hỗ trợ.</p>",
+        "options": {}
+      },
+      "id": "e2e65ad3-6b19-4db1-b5c9-bec9b790e340",
+      "name": "9. Send Student Notice Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1408,
+        160
+      ],
+      "webhookId": "0a5248a7-7270-4c79-9c15-69c0fd228670",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO academic_warnings(student_id,gpa,absent_rate,warning_tier,advisor_email,notified_at)\nVALUES($1,$2,$3,$4,$5,now()) RETURNING id AS warning_record_id;",
+        "options": {
+          "queryReplacement": "={{ [$('2. Parse Aggregation').first().json.student_id,$('2. Parse Aggregation').first().json.gpa,$('2. Parse Aggregation').first().json.absent_rate,$('3. Evaluate Risk Tier').first().json.warning_tier,$('2. Parse Aggregation').first().json.advisor_email] }}",
+          "queryBatching": "single"
+        }
+      },
+      "id": "00bff477-db2e-406f-a4e8-2b02a55e7072",
+      "name": "10. Save Warning Log Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1616,
+        160
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $('2. Parse Aggregation').item.json;\nconst tier = $('3. Evaluate Risk Tier').item.json;\nconst db = $input.first() ? $input.first().json : {};\n\nreturn [{\n  json: {\n    success: true,\n    warning_record_id: db.warning_record_id || null,\n    student_id: req.student_id,\n    warning_tier: tier.warning_tier,\n    advisor_notified: req.advisor_email,\n    student_notified: req.student_email,\n    processed_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "56d81798-54c5-455e-bc6c-db4fc34c5e51",
+      "name": "11. Format Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.error ? { success:false, message: Number((String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200))) < 500 ? String(typeof $json.error === 'object' ? $json.error.message : $json.error).replace(/^\\d+:\\s*/, '') : 'Dịch vụ xử lý tạm thời không khả dụng.' } : ($json) }}",
+        "options": {
+          "responseCode": "={{ Number($json.error ? (String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200)) : (200)) }}"
+        }
+      },
+      "id": "f8f978a2-d2db-4c52-a3f7-d5037394331c",
+      "name": "12. Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2064,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "1. Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "2. Parse Aggregation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Parse Aggregation": {
+      "main": [
+        [
+          {
+            "node": "3. Evaluate Risk Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Evaluate Risk Tier": {
+      "main": [
+        [
+          {
+            "node": "4. Switch By Warning Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Switch By Warning Tier": {
+      "main": [
+        [
+          {
+            "node": "5. Format Critical Dossier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "6. Format Level 2 Plan",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "7. Format Level 1 Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Format Critical Dossier": {
+      "main": [
+        [
+          {
+            "node": "8. Send Advisor Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Format Level 2 Plan": {
+      "main": [
+        [
+          {
+            "node": "8. Send Advisor Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Format Level 1 Reminder": {
+      "main": [
+        [
+          {
+            "node": "8. Send Advisor Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Send Advisor Email": {
+      "main": [
+        [
+          {
+            "node": "9. Send Student Notice Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Send Student Notice Email": {
+      "main": [
+        [
+          {
+            "node": "10. Save Warning Log Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10. Save Warning Log Postgres": {
+      "main": [
+        [
+          {
+            "node": "11. Format Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11. Format Final Response": {
+      "main": [
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  }
+}

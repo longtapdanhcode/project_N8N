@@ -1,0 +1,455 @@
+{
+  "name": "VKU - Dang ky Hoc phan & Xu ly Transaction",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "course-registration",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "6aee2f76-447d-47b0-bff4-075e71ce598a",
+      "name": "1. Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        192
+      ],
+      "webhookId": "vku-course-registration-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst signature = String(item.json.headers?.['x-signature'] || '').replace(/^sha256=/i, '').trim();\nconst secret = $env.WEBHOOK_SECRET;\nif (!secret) throw new Error('503: Chưa cấu hình khóa webhook.');\nlet raw;\nif (item.binary?.data) raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nelse raw = Buffer.from(typeof item.json.body === 'string' ? item.json.body : JSON.stringify(item.json.body ?? {}));\nconst expected = crypto.createHmac('sha256', secret).update(raw).digest();\nconst valid = item.json.headers?.['x-event-type'] === \"COURSE_REGISTRATION\" && /^[0-9a-f]{64}$/i.test(signature) && crypto.timingSafeEqual(Buffer.from(signature, 'hex'), expected);\nlet payload = {};\nif (valid) { try { payload = JSON.parse(raw.toString('utf8')); } catch { throw new Error('400: JSON không hợp lệ.'); } }\nif (!valid) throw new Error('401: Chữ ký webhook không hợp lệ.');\npayload.course_id = payload.course_id || payload.course_code;\nif (!payload || typeof payload.student_id !== 'string' || !payload.student_id.trim() || typeof payload.course_id !== 'string' || !payload.course_id.trim() || typeof payload.class_section_id !== 'string' || !payload.class_section_id.trim() || typeof payload.semester !== 'string' || !payload.semester.trim()) throw new Error('400: Thiếu dữ liệu bắt buộc.');\n\nreturn [{json:{...payload, auth_valid:true}}];"
+      },
+      "id": "49f2d84f-60d4-4cc6-a81f-bc7d0df39ec5",
+      "name": "2. Verify HMAC Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        192
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT s.id AS student_id, s.status AS academic_status, c.id AS course_id,\n c.prerequisite_course_id,\n (c.prerequisite_course_id IS NULL OR EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id=s.id AND e.course_id=c.prerequisite_course_id AND e.grade>=4.0)) AS prerequisite_satisfied\nFROM students s CROSS JOIN courses c WHERE s.id=$1 AND c.id=$2;",
+        "options": {
+          "queryReplacement": "={{ [$json.student_id, $json.course_id] }}",
+          "queryBatching": "single"
+        }
+      },
+      "id": "af443777-9e5e-4b87-a28c-90b58fe36bbd",
+      "name": "3. Query Prerequisites",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        192
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "8059b6f5-ef69-4476-8d03-b893f23dd7ec",
+              "leftValue": "={{ $json.prerequisite_satisfied === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "05ec9406-1ab1-4115-bd86-553fa008a7cd",
+      "name": "4. IF Prereq Passed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id AS class_section_id, course_name, max_capacity, current_enrolled,\n max_capacity-current_enrolled AS remaining_slots, schedule_day, start_period, end_period\nFROM class_sections WHERE id=$1 AND course_id=$2;",
+        "options": {
+          "queryReplacement": "={{ [$('2. Verify HMAC Code').first().json.class_section_id, $('2. Verify HMAC Code').first().json.course_id] }}",
+          "queryBatching": "single"
+        }
+      },
+      "id": "ff30bd51-63a6-4f03-8df3-11a63d1f04ce",
+      "name": "5. Check Capacity",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        128
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "d4b1bc47-6fc7-4526-8cdc-bd58970c3058",
+              "leftValue": "={{ Number($json.remaining_slots) > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "346d8269-d1f4-4451-b0c7-2ed610f47079",
+      "name": "6. IF Slot Available",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT count(*) AS conflict_count FROM enrollments e JOIN class_sections cs ON e.class_section_id=cs.id\nWHERE e.student_id=$1 AND e.semester=$2 AND upper(e.status)='ENROLLED'\n AND cs.schedule_day=$3::integer AND cs.start_period<=$4::integer AND cs.end_period>=$5::integer;",
+        "options": {
+          "queryReplacement": "={{ [$('2. Verify HMAC Code').first().json.student_id, $('2. Verify HMAC Code').first().json.semester, $json.schedule_day, $json.end_period, $json.start_period] }}",
+          "queryBatching": "single"
+        }
+      },
+      "id": "2c7973e1-7709-49b2-9151-4a8d5c8cd007",
+      "name": "7. Check Schedule Conflict",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1440,
+        64
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "51234cb1-d3b7-4030-a5a2-bf921a5953c3",
+              "leftValue": "={{ Number($('7. Check Schedule Conflict').item.json.conflict_count || 0) === 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a8f6ae9e-f78e-46a6-a915-1ab83b0ec00b",
+      "name": "8. IF No Conflict",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH slot_reservation AS (\n UPDATE class_sections SET current_enrolled=current_enrolled+1, updated_at=now()\n WHERE id=$3 AND course_id=$2 AND current_enrolled<max_capacity RETURNING id\n), enrollment_record AS (\n INSERT INTO enrollments (id,student_id,course_id,class_section_id,semester,status,registered_at)\n SELECT gen_random_uuid(),$1,$2,$3,$4,'ENROLLED',now() FROM slot_reservation RETURNING *\n) SELECT * FROM enrollment_record;",
+        "options": {
+          "queryReplacement": "={{ [$('2. Verify HMAC Code').first().json.student_id, $('2. Verify HMAC Code').first().json.course_id, $('2. Verify HMAC Code').first().json.class_section_id, $('2. Verify HMAC Code').first().json.semester] }}",
+          "queryBatching": "single"
+        }
+      },
+      "id": "f9032c67-dfed-4fb0-8c3b-7eddc2a56075",
+      "name": "9. Execute DB Transaction",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1920,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const tx=$input.first().json;\nconst req=$('2. Verify HMAC Code').first().json;\nconst sec=$('5. Check Capacity').first().json;\nif (!tx.id) throw new Error('409: Lớp học phần đã hết chỗ.');\nreturn [{json:{success:true,message:'Đăng ký học phần thành công!',transaction_id:tx.id,student_id:req.student_id,\n email:req.student_email || req.email || '',course_id:req.course_id,course_code:req.course_id,course_name:sec.course_name,\n class_section_id:req.class_section_id,schedule:'Thứ '+sec.schedule_day+' · Tiết '+sec.start_period+'–'+sec.end_period,\n registered_at:tx.registered_at || new Date().toISOString()}}];"
+      },
+      "id": "a1f2c9e9-69ab-4f29-aba2-e45378cb88d0",
+      "name": "10. Format Output Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=[VKU] Xác nhận Đăng ký Học phần Thành công - {{ $json.course_name }}",
+        "message": "=<h3>XÁC NHẬN GIAO DỊCH ĐĂNG KÝ HỌC PHẦN THÀNH CÔNG</h3><p>Xin chào sinh viên <b>{{ $json.student_id }}</b>,</p><p>Bạn đã đăng ký thành công lớp học phần với thông tin chi tiết:</p><ul><li><b>Mã giao dịch (TxID):</b> {{ $json.transaction_id }}</li><li><b>Học phần:</b> {{ $json.course_name }} ({{$json.course_id }})</li><li><b>Lớp học phần:</b> {{ $json.class_section_id }}</li><li><b>Thời khóa biểu:</b> {{ $json.schedule }}</li><li><b>Thời điểm ghi nhận:</b> {{ $json.registered_at }}</li></ul><p>Hệ thống hỗ trợ sinh viên VKU AI Student Support System.</p>",
+        "options": {}
+      },
+      "id": "5f1d36d0-882e-4053-aad1-b2834dec2cab",
+      "name": "11. Send Confirmation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2400,
+        400
+      ],
+      "webhookId": "6a569961-ba01-47d5-84aa-5afd0b2091d6",
+      "continueOnFail": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.error ? { success:false, message: Number((String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200))) < 500 ? String(typeof $json.error === 'object' ? $json.error.message : $json.error).replace(/^\\d+:\\s*/, '') : 'Dịch vụ xử lý tạm thời không khả dụng.' } : ($('10. Format Output Data').isExecuted ? $('10. Format Output Data').first().json : {success:false,message:'Không thỏa mãn môn tiên quyết, sĩ số hoặc lịch học.'}) }}",
+        "options": {
+          "responseCode": "={{ Number($json.error ? (String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200)) : (200)) }}"
+        }
+      },
+      "id": "e458d507-6f62-4589-9677-7380701f3c5b",
+      "name": "12. Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "1. Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "2. Verify HMAC Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Verify HMAC Code": {
+      "main": [
+        [
+          {
+            "node": "3. Query Prerequisites",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Query Prerequisites": {
+      "main": [
+        [
+          {
+            "node": "4. IF Prereq Passed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. IF Prereq Passed": {
+      "main": [
+        [
+          {
+            "node": "5. Check Capacity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Check Capacity": {
+      "main": [
+        [
+          {
+            "node": "6. IF Slot Available",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. IF Slot Available": {
+      "main": [
+        [
+          {
+            "node": "7. Check Schedule Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Check Schedule Conflict": {
+      "main": [
+        [
+          {
+            "node": "8. IF No Conflict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. IF No Conflict": {
+      "main": [
+        [
+          {
+            "node": "9. Execute DB Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Execute DB Transaction": {
+      "main": [
+        [
+          {
+            "node": "10. Format Output Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10. Format Output Data": {
+      "main": [
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "11. Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  }
+}
