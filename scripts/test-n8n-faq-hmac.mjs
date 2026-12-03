@@ -67,6 +67,16 @@ const docker = (...args) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 180_000 }).trim();
 let created = false;
 
+async function request(url, options, timeout = 1500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 try {
   const fixture = join(temp, "workflow.json");
   const mock = join(temp, "embed.mjs");
@@ -99,7 +109,7 @@ try {
   let ready = false;
   for (let attempt = 0; attempt < 60 && !ready; attempt++) {
     try {
-      ready = (await fetch(url + "/healthz", { signal: AbortSignal.timeout(1500) })).ok;
+      ready = (await request(url + "/healthz")).ok;
     } catch {
       // n8n may still be initializing SQLite.
     }
@@ -118,9 +128,9 @@ try {
       "x-event-type": "FAQ_QUESTION",
     };
     if (value) headers["x-signature"] = value;
-    const res = await fetch(url + "/webhook/student-faq", {
-      method: "POST", headers, body, signal: AbortSignal.timeout(15000),
-    });
+    const res = await request(url + "/webhook/student-faq", {
+      method: "POST", headers, body,
+    }, 15_000);
     return { status: res.status, body: await res.json() };
   }
 
@@ -136,7 +146,7 @@ try {
   console.log("PASS Chữ ký đúng → node Tạo embedding gửi truy vấn đã chuẩn hóa");
 } catch (error) {
   if (created) {
-    try { console.error(docker("logs", "--tail", "25", container)); } catch {}
+    try { console.error(docker("logs", "--tail", "25", container).replaceAll(secret, "[redacted]")); } catch {}
   }
   console.error(error.message.replaceAll(secret, "[redacted]"));
   process.exitCode = 1;
