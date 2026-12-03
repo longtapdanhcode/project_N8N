@@ -71,7 +71,8 @@ async function request(url, options, timeout = 1500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    return { ok: response.ok, status: response.status, text: await response.text() };
   } finally {
     clearTimeout(timer);
   }
@@ -109,7 +110,7 @@ try {
   let ready = false;
   for (let attempt = 0; attempt < 60 && !ready; attempt++) {
     try {
-      ready = (await request(url + "/healthz")).ok;
+      ready = (await request(url + "/healthz/readiness")).ok;
     } catch {
       // n8n may still be initializing SQLite.
     }
@@ -131,7 +132,11 @@ try {
     const res = await request(url + "/webhook/student-faq", {
       method: "POST", headers, body,
     }, 15_000);
-    return { status: res.status, body: await res.json() };
+    try {
+      return { status: res.status, body: JSON.parse(res.text) };
+    } catch {
+      throw new Error(`Webhook FAQ trả HTTP ${res.status}, body không phải JSON.`);
+    }
   }
 
   for (const [label, value] of [["Thiếu chữ ký", undefined], ["Sai chữ ký", incorrect]]) {
