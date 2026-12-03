@@ -139,11 +139,17 @@ try {
     }
   }
 
-  for (const [label, value] of [["Thiếu chữ ký", undefined], ["Sai chữ ký", incorrect]]) {
-    const result = await send(value);
-    assert.deepEqual(result, { status: 401, body: { error: "invalid_signature" } }, label);
-    console.log("PASS " + label + " → 401");
+  // This n8n version registers published webhooks asynchronously after startup.
+  let missing = await send();
+  for (let attempt = 0; missing.status === 404 && attempt < 35; attempt++) {
+    await delay(1000);
+    missing = await send();
   }
+  const rejected = { status: 401, body: { error: "invalid_signature" } };
+  assert.deepEqual(missing, rejected, "Thiếu chữ ký");
+  console.log("PASS Thiếu chữ ký → 401");
+  assert.deepEqual(await send(incorrect), rejected, "Sai chữ ký");
+  console.log("PASS Sai chữ ký → 401");
   const accepted = await send(signature);
   assert.deepEqual(accepted, {
     status: 200, body: { text: searchQuery, dimensions: 768 },
