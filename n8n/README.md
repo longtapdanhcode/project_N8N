@@ -17,14 +17,14 @@ Giữ cấu hình MongoDB, Redis, Supabase và Gemini trong `.env` riêng của 
 
 ```dotenv
 PORT=3001
-N8N_FAQ_URL=http://DIA_CHI_N8N:5679/webhook/student-faq
-N8N_ASSIGNMENT_URL=http://DIA_CHI_N8N:5679/webhook/assignment-analyzed
-N8N_THESIS_URL=http://DIA_CHI_N8N:5679/webhook/thesis-milestone-updated
+N8N_FAQ_URL=http://DIA_CHI_N8N:5678/webhook/student-faq
+N8N_ASSIGNMENT_URL=http://DIA_CHI_N8N:5678/webhook/assignment-analyzed
+N8N_THESIS_URL=http://DIA_CHI_N8N:5678/webhook/thesis-milestone-updated
 WEBHOOK_SECRET=KHOA_HMAC_CHUNG
 N8N_INTERNAL_API_KEY=KHOA_NOI_BO_RIENG
 ```
 
-Thay địa chỉ và khóa; không commit `.env`. Sinh mỗi khóa bằng `openssl rand -hex 32`. Backend và n8n phải dùng cùng `WEBHOOK_SECRET`; khóa nội bộ phải khác API key Gemini. Nếu dashboard cũng dùng cổng 3001, chạy dashboard ở cổng khác hoặc đổi PORT và địa chỉ callback cho khớp.
+Thay địa chỉ và khóa; không commit `.env`. Sinh mỗi khóa bằng `openssl rand -hex 32`. Backend và n8n phải dùng cùng `WEBHOOK_SECRET`; khóa nội bộ phải khác API key Gemini. Cổng web mặc định dùng 3000. Trong Docker Compose, backend gọi n8n qua `http://vku-n8n:5678` và n8n gọi backend bằng tên service `vku-backend`.
 
 ## Cấu hình n8n trên Linux
 
@@ -49,7 +49,7 @@ Tạo hai Header Auth credential độc lập:
 
 FAQ: thay `YOUR_PROJECT` trong node Supabase bằng địa chỉ dự án, chọn Custom Auth với hai header `apikey` và `Authorization: Bearer ...`. Cần có RPC `hybrid_search_rrf`, tài liệu và vector 768 chiều. Chọn model Gemini mà tài khoản của bạn được phép dùng trong URL node Gemini (và trường `model` ở node Lưu kết quả). Backend chỉ lưu model do workflow gửi, không tự chọn model.
 
-Đồ án: chọn MongoDB credential, database `vku-ai-support`, collection `theses`. `thesisId` và `milestoneId` là các Mongo ObjectId 24 ký tự hex.
+Đồ án: chọn MongoDB credential, đúng database backend cấu hình trong `MONGO_URI` và collection `theses`. `thesisId` và `milestoneId` là các Mongo ObjectId 24 ký tự hex.
 
 Publish/activate các workflow trước khi gọi production webhook. Backend gửi `X-Signature` HMAC-SHA256 trên body gốc. Workflow FAQ bật **Raw Body** ở node **Nhận câu hỏi**, kiểm tra chữ ký và `X-Event-Type: FAQ_QUESTION`, rồi trả `401` nếu chữ ký thiếu hoặc sai. Payload hợp lệ đi tiếp với `history` và `searchQuery`. Workflow bài nộp nhận body có `event: ASSIGNMENT_ANALYZED`; workflow đồ án nhận header `X-Event-Type: THESIS_MILESTONE_UPDATED`.
 
@@ -70,7 +70,7 @@ Chạy `node scripts/test-n8n-faq-hmac.mjs` từ thư mục gốc khi Docker đa
 | `PATCH /theses/:id/milestones/:milestoneId` | Gửi `{status}` để cập nhật mốc và gọi n8n |
 | `POST /internal/theses/:id/milestones/:milestoneId/feedback` | n8n gửi `{aiFeedback}`; lưu khi mốc còn COMPLETED, không gọi lại webhook |
 
-Các API `/api/internal/...` và `/internal/...` yêu cầu Header Auth nội bộ. Không đưa khóa nội bộ vào PWA. `POST /submissions` trả `submissionId` và `readToken`; PWA giữ token riêng cho bài nộp để gọi GET. Backend lưu hash của token. API nhận bài/FAQ/cập nhật mốc hiện theo cơ chế truy cập của dự án (chưa có đăng nhập sinh viên); cần tích hợp xác thực người dùng trước khi triển khai công khai.
+Các API `/api/internal/...` và `/internal/...` yêu cầu Header Auth nội bộ. Không đưa khóa nội bộ vào PWA. `POST /submissions` trả `submissionId` và `readToken`; PWA giữ token riêng cho bài nộp để gọi GET. Backend lưu hash của token. Trong cổng sinh viên, các thao tác nộp bài, FAQ và cập nhật mốc đi qua API của cổng web có phiên đăng nhập. Các ví dụ gọi NestJS trực tiếp dưới đây dành cho kiểm thử trên môi trường được phép.
 
 Ví dụ nộp bài:
 
