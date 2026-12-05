@@ -49,6 +49,7 @@ async function handle(request: NextRequest) {
     "class-sections",
     "attendance/history",
     "theses",
+    "assignments",
     `students/${encodeURIComponent(studentId)}`,
   ];
   const milestone = /^theses\/([^/]+)\/milestones\/([^/]+)$/.exec(subPath);
@@ -69,6 +70,7 @@ async function handle(request: NextRequest) {
   }
   if (subPath === "attendance/history") query.set("student_id", studentId);
   if (subPath === "theses") query.set("search", studentId);
+  if (subPath === "assignments") query.set("studentId", studentId);
   if (milestone) {
     const ownResponse = await proxyBackend(
       `/theses?search=${encodeURIComponent(studentId)}&pageSize=100`,

@@ -2,13 +2,14 @@
 
 import React, { useState, useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { Submission, TeacherReview } from "@/types";
+import { AssignmentItem, Submission, TeacherReview } from "@/types";
 import { DataTable, DataTableToolbar } from "@/components/table";
 import { SubmissionStatusBadge } from "@/components/dashboard/SubmissionStatusBadge";
 import { SUBMISSION_STATUS_FILTERS } from "@/lib/submission-status";
 import { SubmissionDetailModal } from "@/components/dashboard/SubmissionDetailModal";
+import { AssignedTasksPanel } from "@/components/dashboard/AssignedTasksPanel";
 import { exportSubmissionsToCSV } from "@/lib/export";
-import { CheckCircle2, FileSearch } from "lucide-react";
+import { CheckCircle2, FileSearch, Paperclip } from "lucide-react";
 
 interface SubmissionsTableClientProps {
   initialData: Submission[];
@@ -16,6 +17,8 @@ interface SubmissionsTableClientProps {
   page: number;
   pageSize: number;
   totalPages: number;
+  initialAssignments: AssignmentItem[];
+  classList: string[];
 }
 
 export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
@@ -24,6 +27,8 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
   page,
   pageSize,
   totalPages,
+  initialAssignments,
+  classList,
 }) => {
   const [selectedSubmission, setSelectedSubmission] = useState<Submission | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>(initialData);
@@ -112,11 +117,20 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
             <span className="font-semibold text-[var(--text)] leading-snug">
               {row.original.assignmentTitle}
             </span>
-            {row.original.criteria && row.original.criteria.length > 0 && (
-              <span className="text-[11px] text-[var(--muted)] mt-0.5">
-                {row.original.criteria.length} tiêu chí Rubric
-              </span>
-            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
+              {row.original.attachment && (
+                <span className="inline-flex items-center gap-1 font-mono text-[var(--primary)]">
+                  <Paperclip className="h-3 w-3" strokeWidth={1.5} />
+                  {row.original.attachment.fileName}
+                </span>
+              )}
+              {row.original.submittedLate && (
+                <span className="text-[var(--warning)]">Nộp trễ</span>
+              )}
+              {row.original.criteria && row.original.criteria.length > 0 && (
+                <span>{row.original.criteria.length} tiêu chí Rubric</span>
+              )}
+            </div>
           </div>
         ),
       },
@@ -192,6 +206,12 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
           <span>{toastMessage}</span>
         </div>
       )}
+
+      <AssignedTasksPanel
+        initialAssignments={initialAssignments}
+        classList={classList}
+        onNotify={showToast}
+      />
 
       <DataTableToolbar
         searchPlaceholder="Tìm theo tiêu đề bài, họ tên hoặc MSSV"

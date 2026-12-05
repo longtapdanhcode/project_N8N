@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE, readSession } from "@/lib/session";
-import { proxyBackend } from "@/lib/backend";
+import { backendFetch, proxyBackend } from "@/lib/backend";
 import { limiter, RULES, tooManyRequests, waitText } from "@/lib/rate-limit";
 
 // Teacher browser calls go through here so the backend never has to be public.
@@ -17,6 +17,8 @@ const allowedRead = [
   /^documents$/,
   /^grades$/,
   /^grades\/subjects$/,
+  /^assignments$/,
+  /^submissions\/[^/]+\/file$/,
 ];
 const allowedWrite: Record<string, RegExp[]> = {
   POST: [
@@ -24,13 +26,15 @@ const allowedWrite: Record<string, RegExp[]> = {
     /^academic-warning\/scan$/,
     /^grades$/,
     /^attendance\/class-session$/,
+    /^assignments$/,
   ],
   PATCH: [
     /^theses\/[^/]+\/milestones\/[^/]+$/,
     /^submissions\/[^/]+\/review$/,
     /^grades\/[^/]+$/,
+    /^assignments\/[^/]+$/,
   ],
-  DELETE: [/^grades\/[^/]+$/],
+  DELETE: [/^grades\/[^/]+$/, /^assignments\/[^/]+$/],
 };
 
 async function handle(request: NextRequest) {
@@ -59,6 +63,28 @@ async function handle(request: NextRequest) {
         `Đã nạp nhiều tài liệu trong một giờ. Vui lòng thử lại sau ${waitText(wait)}.`,
       );
   }
+  if (request.method === "GET" && /^submissions\/[^/]+\/file$/.test(subPath)) {
+    try {
+      const response = await backendFetch(`/${subPath}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      });
+      const buf = await response.arrayBuffer();
+      const resHeaders = new Headers({
+        "Content-Type":
+          response.headers.get("content-type") || "application/octet-stream",
+        "Cache-Control": "no-store",
+      });
+      const disp = response.headers.get("content-disposition");
+      if (disp) resHeaders.set("Content-Disposition", disp);
+      return new Response(buf, { status: response.status, headers: resHeaders });
+    } catch {
+      return NextResponse.json(
+        { message: "Không tải được tệp bài nộp từ backend." },
+        { status: 502 },
+      );
+    }
+  }
   const headers = new Headers();
   let body: BodyInit | undefined;
   if (request.method === "PATCH" && /^submissions\/[^/]+\/review$/.test(subPath)) {
@@ -74,6 +100,19 @@ async function handle(request: NextRequest) {
     body = JSON.stringify({
       ...(payload as Record<string, unknown>),
       reviewerName: session.name || session.username,
+    });
+  } else if (request.method === "POST" && subPath === "assignments") {
+    const payload = await request.json().catch(() => null);
+    if (!payload || typeof payload !== "object") {
+      return NextResponse.json(
+        { message: "Dữ liệu bài tập không hợp lệ." },
+        { status: 400 },
+      );
+    }
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify({
+      ...(payload as Record<string, unknown>),
+      createdBy: session.name || session.username,
     });
   } else if (request.method !== "GET" && request.method !== "DELETE") {
     // Forward the raw body so multipart uploads keep their boundary.

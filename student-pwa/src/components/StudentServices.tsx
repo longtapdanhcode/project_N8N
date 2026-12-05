@@ -6,11 +6,14 @@ import {
   getCourses,
   getSections,
   registerCourse,
-  submitAssignment,
+  getAssignedTasks,
+  getMySubmissions,
+  submitAssignmentFile,
   getSubmission,
   getAttendanceHistory,
   getTheses,
   updateMilestone,
+  type AssignedTask,
   type Course,
   type ClassSection,
   type Profile,
@@ -21,7 +24,7 @@ import {
 import { db } from "../lib/db";
 import { queueClassAttendance } from "../lib/syncQueue";
 import { scheduleSync } from "../lib/sync";
-import { Bell, BellOff, MessageSquarePlus } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, MessageSquarePlus } from "lucide-react";
 import {
   disablePush,
   enablePush,
@@ -311,18 +314,28 @@ export function FAQ({ profile }: { profile: Profile }) {
   );
 }
 
-function SubmissionCard({ receipt }: { receipt: SubmissionReceipt }) {
+function SubmissionCard({
+  receipt,
+  onRefreshServer,
+}: {
+  receipt: SubmissionReceipt;
+  onRefreshServer?: () => Promise<void>;
+}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
     setBusy(true);
     setError("");
     try {
-      const result = await getSubmission(receipt);
-      await db.submissions.update(receipt.submissionId, {
-        status: result.status,
-        feedback: result.feedback,
-      });
+      if (receipt.readToken) {
+        const result = await getSubmission(receipt);
+        await db.submissions.update(receipt.submissionId, {
+          status: result.status,
+          feedback: result.feedback,
+          teacherReview: result.teacherReview,
+        });
+      }
+      if (onRefreshServer) await onRefreshServer();
     } catch (e) {
       setError(message(e));
     } finally {
@@ -330,7 +343,7 @@ function SubmissionCard({ receipt }: { receipt: SubmissionReceipt }) {
     }
   };
   useEffect(() => {
-    if (receipt.status !== "QUEUED") return;
+    if (receipt.status !== "QUEUED" || !receipt.readToken) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -340,8 +353,10 @@ function SubmissionCard({ receipt }: { receipt: SubmissionReceipt }) {
         await db.submissions.update(receipt.submissionId, {
           status: result.status,
           feedback: result.feedback,
+          teacherReview: result.teacherReview,
         });
         if (result.status === "QUEUED") timer = setTimeout(poll, 5000);
+        else if (onRefreshServer) void onRefreshServer();
       } catch (e) {
         if (!disposed) setError(message(e));
       }
@@ -353,8 +368,8 @@ function SubmissionCard({ receipt }: { receipt: SubmissionReceipt }) {
     };
   }, [receipt.submissionId, receipt.status, receipt.readToken]);
   const labels: Record<string, string> = {
-    QUEUED: "Đang chờ nhận xét",
-    COMPLETED: "Đã có nhận xét",
+    QUEUED: "AI đang chấm bài...",
+    COMPLETED: "AI đã đánh giá",
     FAILED: "Xử lý thất bại",
     QUEUE_FAILED: "Chưa đưa được vào hàng đợi",
   };
@@ -367,11 +382,43 @@ function SubmissionCard({ receipt }: { receipt: SubmissionReceipt }) {
           disabled={busy}
           onClick={() => void refresh()}
         >
-          {busy ? "Đang tải…" : "Kiểm tra kết quả"}
+          {busy ? "Đang tải…" : "Cập nhật kết quả"}
         </button>
       </div>
-      <p className="help">{labels[receipt.status] || receipt.status}</p>
+      <p className="help">
+        {labels[receipt.status] || receipt.status}
+        {receipt.submittedLate ? " · Nộp sau hạn" : ""}
+        {receipt.attachment
+          ? ` · Tệp: ${receipt.attachment.fileName} (${(receipt.attachment.sizeBytes / 1024).toFixed(1)} KB)`
+          : ""}
+      </p>
       <ErrorNotice error={error} />
+      {receipt.teacherReview && (
+        <div
+          style={{
+            marginTop: "10px",
+            marginBottom: "10px",
+            padding: "10px 12px",
+            borderRadius: "6px",
+            border: "1px solid var(--primary)",
+            background: "var(--primary-soft)",
+          }}
+        >
+          <p style={{ margin: 0 }}>
+            <b style={{ color: "var(--primary)" }}>
+              Điểm chính thức (Giảng viên xác nhận): {receipt.teacherReview.score}/10
+            </b>
+            {receipt.teacherReview.reviewerName
+              ? ` · ${receipt.teacherReview.reviewerName}`
+              : ""}
+          </p>
+          {receipt.teacherReview.comment && (
+            <p className="prewrap" style={{ marginTop: "6px", marginBottom: 0 }}>
+              {receipt.teacherReview.comment}
+            </p>
+          )}
+        </div>
+      )}
       {receipt.feedback && (
         <>
           <p>
@@ -458,103 +505,380 @@ export function PushToggle() {
   );
 }
 
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_FILE_ACCEPT =
+  ".pdf,.docx,.txt,.md,.py,.js,.ts,.tsx,.jsx,.java,.c,.cpp,.h,.cs,.go,.rs,.html,.css,.json,.sql,.csv,.xml,.yaml,.yml";
+
+function formatDueDate(iso: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function Assignments({ profile }: { profile: Profile }) {
-  const receipts = useLiveQuery(
+  const localReceipts = useLiveQuery(
     () => db.submissions.where("studentId").equals(profile.studentId).toArray(),
     [profile.studentId],
   );
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [criteria, setCriteria] = useState("");
+  const [assignedTasks, setAssignedTasks] = useState<AssignedTask[]>([]);
+  const [serverSubmissions, setServerSubmissions] = useState<SubmissionReceipt[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+  const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [note, setNote] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadData = async () => {
+    setLoadingTasks(true);
+    try {
+      const [tasksRes, subsRes] = await Promise.allSettled([
+        getAssignedTasks(),
+        getMySubmissions(),
+      ]);
+      if (tasksRes.status === "fulfilled") {
+        setAssignedTasks(tasksRes.value.data || []);
+      }
+      if (subsRes.status === "fulfilled") {
+        setServerSubmissions(
+          (subsRes.value.data || []).map((s) => ({
+            ...s,
+            readToken: "",
+          })),
+        );
+      }
+    } finally {
+      setLoadingTasks(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadData();
+  }, [profile.studentId]);
+
+  const selectedTask =
+    assignedTasks.find((t) => t._id === selectedTaskId) || null;
+  const blockedByDeadline = Boolean(
+    selectedTask && selectedTask.isPastDue && !selectedTask.allowLate,
+  );
+
+  // Hợp nhất bài nộp trên server (có điểm GV xác nhận) với biên nhận cục bộ trên thiết bị
+  const mergedReceipts: SubmissionReceipt[] = (() => {
+    const map = new Map<string, SubmissionReceipt>();
+    for (const s of serverSubmissions) {
+      map.set(s.submissionId, s);
+    }
+    for (const r of localReceipts || []) {
+      const fromServer = map.get(r.submissionId);
+      if (fromServer) {
+        map.set(r.submissionId, {
+          ...r,
+          ...fromServer,
+          readToken: r.readToken,
+        });
+      } else {
+        map.set(r.submissionId, r);
+      }
+    }
+    return Array.from(map.values());
+  })();
+
+  const submissionsForTask = (task: AssignedTask) =>
+    mergedReceipts.filter(
+      (r) => r.assignmentId === task._id || (!r.assignmentId && r.title === task.title),
+    );
+
+  const openTask = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    setSelectedFile(null);
+    setFileInputKey((k) => k + 1);
+    setNote("");
+    setError("");
+    setNotice("");
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError("");
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setSelectedFile(null);
+      setFileInputKey((k) => k + 1);
+      setError(
+        `Tệp "${file.name}" nặng ${(file.size / (1024 * 1024)).toFixed(2)} MB, vượt quá giới hạn tối đa 10 MB.`,
+      );
+      return;
+    }
+    setSelectedFile(file);
+  };
+
+  // Màn hình chi tiết bài tập + nộp tệp & ghi chú khi sinh viên đã ấn chọn 1 bài tập
+  if (selectedTask) {
+    const taskSubmissions = submissionsForTask(selectedTask);
+    return (
+      <section>
+        <div className="section-heading">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => openTask("")}
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+          >
+            <ArrowLeft size={15} />
+            Quay lại danh sách bài tập
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={loadingTasks || busy}
+            onClick={() => void loadData()}
+          >
+            {loadingTasks ? "Đang tải…" : "Tải lại"}
+          </button>
+        </div>
+
+        <article className="response" style={{ marginTop: "12px" }}>
+          <h2 style={{ marginTop: 0 }}>{selectedTask.title}</h2>
+          <p className="help">
+            {selectedTask.courseName ? `${selectedTask.courseName} · ` : ""}
+            {selectedTask.classId ? `Lớp ${selectedTask.classId} · ` : "Tất cả lớp · "}
+            Hạn nộp: <b>{formatDueDate(selectedTask.dueDate)}</b>
+            {selectedTask.isPastDue
+              ? selectedTask.allowLate
+                ? " · Đã quá hạn (cho phép nộp trễ)"
+                : " · Đã hết hạn nộp"
+              : " · Đang mở"}
+          </p>
+          {selectedTask.description && (
+            <p className="prewrap">{selectedTask.description}</p>
+          )}
+          {selectedTask.criteria.length > 0 && (
+            <div style={{ marginTop: "10px" }}>
+              <h3>Tiêu chí đánh giá (AI Rubric)</h3>
+              <ul>
+                {selectedTask.criteria.map((c, idx) => (
+                  <li key={idx}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </article>
+
+        <h3>Nộp bài tập</h3>
+        {blockedByDeadline ? (
+          <p className="inline-error" role="alert">
+            Bài tập này đã hết thời hạn nộp ({formatDueDate(selectedTask.dueDate)}). Liên hệ giảng viên nếu cần mở nộp trễ.
+          </p>
+        ) : (
+          <form
+            className="service-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError("");
+              setNotice("");
+              try {
+                if (!profile.studentId)
+                  throw new Error(
+                    "Điền MSSV ở Thông tin sinh viên trước khi nộp bài.",
+                  );
+                if (!selectedFile)
+                  throw new Error(
+                    "Vui lòng chọn 1 tệp bài tập (tối đa 10 MB) để nộp.",
+                  );
+
+                const result = await submitAssignmentFile({
+                  studentId: profile.studentId,
+                  assignmentId: selectedTask._id,
+                  assignmentTitle: selectedTask.title,
+                  file: selectedFile,
+                  content: note.trim(),
+                  criteria: selectedTask.criteria,
+                });
+
+                await db.submissions.put({
+                  ...result,
+                  title: selectedTask.title,
+                  studentId: profile.studentId,
+                });
+                setSelectedFile(null);
+                setFileInputKey((k) => k + 1);
+                setNote("");
+                setNotice(
+                  "Đã nộp tệp thành công! AI đang đánh giá bài làm của bạn và chờ giảng viên xác nhận điểm.",
+                );
+                void loadData();
+              } catch (e) {
+                setError(message(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <label className="field">
+              Tệp bài tập (chỉ 1 tệp, tối đa 10 MB) *
+              <input
+                key={fileInputKey}
+                type="file"
+                required
+                accept={ALLOWED_FILE_ACCEPT}
+                onChange={handleFileChange}
+              />
+            </label>
+            <p className="help" style={{ marginTop: "-6px" }}>
+              Hỗ trợ .pdf, .docx, .txt, .md và các tệp mã nguồn (.py, .js, .ts, .java, .c, .cpp, .html, .css, .sql, .json).
+            </p>
+            {selectedFile && (
+              <div
+                className="help"
+                style={{ display: "flex", alignItems: "center", gap: "10px" }}
+              >
+                <span>
+                  Đã chọn: <b>{selectedFile.name}</b> (
+                  {(selectedFile.size / 1024).toFixed(1)} KB)
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setSelectedFile(null);
+                    setFileInputKey((k) => k + 1);
+                  }}
+                >
+                  Bỏ tệp
+                </button>
+              </div>
+            )}
+
+            <label className="field">
+              Ghi chú cho giảng viên (tùy chọn)
+              <textarea
+                maxLength={5000}
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Ghi chú ngắn về bài làm của bạn (nếu có)..."
+              />
+            </label>
+
+            <button
+              className="primary"
+              disabled={busy || !selectedFile}
+            >
+              {busy ? "Đang tải tệp & nộp bài…" : "Nộp tệp bài tập"}
+            </button>
+          </form>
+        )}
+
+        <ErrorNotice error={error} />
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+
+        <h3>Lịch sử nộp &amp; kết quả đánh giá của bài này</h3>
+        {taskSubmissions.length === 0 ? (
+          <div className="empty">Bạn chưa nộp tệp nào cho bài tập này.</div>
+        ) : (
+          taskSubmissions.map((r) => (
+            <SubmissionCard
+              key={r.submissionId}
+              receipt={r}
+              onRefreshServer={loadData}
+            />
+          ))
+        )}
+      </section>
+    );
+  }
+
+  // Màn hình mặc định: chỉ hiện danh sách bài tập giảng viên đã giao
   return (
     <section>
-      <h2>Nộp bài và nhận xét</h2>
+      <div className="section-heading">
+        <h2>Danh sách bài tập</h2>
+        <button
+          className="secondary"
+          disabled={loadingTasks}
+          onClick={() => void loadData()}
+        >
+          {loadingTasks ? "Đang tải…" : "Tải lại"}
+        </button>
+      </div>
       <p className="help">
-        Bài nộp dạng văn bản. Kết quả được cập nhật tự động; lịch sử trên thiết
-        bị này lưu mã truy cập riêng cho từng bài.
+        Chọn một bài tập bên dưới để xem yêu cầu, nộp tệp bài làm (tối đa 10 MB) và theo dõi điểm AI cùng điểm giảng viên xác nhận.
       </p>
       <PushToggle />
-      <form
-        className="service-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          setError("");
-          try {
-            if (!profile.studentId)
-              throw new Error(
-                "Điền MSSV ở Thông tin sinh viên trước khi nộp bài.",
-              );
-            const lines = criteria
-              .split("\n")
-              .map((s) => s.trim())
-              .filter(Boolean);
-            if (lines.length > 20 || lines.some((s) => s.length > 1000))
-              throw new Error("Tối đa 20 tiêu chí, mỗi tiêu chí 1.000 ký tự.");
-            const result = await submitAssignment({
-              studentId: profile.studentId,
-              assignmentTitle: title.trim(),
-              content: content.trim(),
-              criteria: lines,
-            });
-            await db.submissions.put({
-              ...result,
-              title,
-              studentId: profile.studentId,
-            });
-            setTitle("");
-            setContent("");
-            setCriteria("");
-          } catch (e) {
-            setError(message(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="field">
-          Tên bài tập
-          <input
-            required
-            maxLength={300}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Nội dung bài
-          <textarea
-            required
-            maxLength={30000}
-            rows={8}
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Tiêu chí đánh giá (mỗi dòng một tiêu chí)
-          <textarea
-            value={criteria}
-            onChange={(e) => setCriteria(e.target.value)}
-          />
-        </label>
-        <button
-          className="primary"
-          disabled={busy || !title.trim() || !content.trim()}
-        >
-          {busy ? "Đang nộp…" : "Nộp bài"}
-        </button>
-      </form>
-      <ErrorNotice error={error} />
-      <h3>Bài đã nộp trên thiết bị</h3>
-      {!receipts ? (
+
+      {loadingTasks ? (
         <Loading />
-      ) : !receipts.length ? (
-        <div className="empty">Chưa có bài nộp.</div>
+      ) : assignedTasks.length === 0 ? (
+        <div className="empty">
+          Hiện chưa có bài tập nào được giảng viên giao.
+        </div>
       ) : (
-        receipts.map((r) => <SubmissionCard key={r.submissionId} receipt={r} />)
+        <div className="list">
+          {assignedTasks.map((task) => {
+            const subs = submissionsForTask(task);
+            const latest = subs[0];
+            const closed = task.isPastDue && !task.allowLate;
+            let statusText = closed ? "Đã hết hạn" : "Chưa nộp";
+            if (latest?.teacherReview) {
+              statusText = `Điểm chốt: ${latest.teacherReview.score}/10`;
+            } else if (latest?.feedback) {
+              statusText = `AI: ${latest.feedback.score}/10 · Chờ GV xác nhận`;
+            } else if (latest) {
+              statusText = "Đã nộp · AI đang chấm";
+            }
+
+            return (
+              <article
+                key={task._id}
+                className="response"
+                onClick={() => openTask(task._id)}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="section-heading">
+                  <h3 style={{ margin: 0 }}>{task.title}</h3>
+                  <button
+                    type="button"
+                    className={latest ? "secondary" : "primary"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openTask(task._id);
+                    }}
+                  >
+                    {latest ? "Xem & nộp lại" : closed ? "Xem chi tiết" : "Nộp bài"}
+                  </button>
+                </div>
+                <p className="help" style={{ marginTop: "6px" }}>
+                  {task.courseName ? `${task.courseName} · ` : ""}
+                  {task.classId ? `Lớp ${task.classId} · ` : "Tất cả lớp · "}
+                  Hạn nộp: <b>{formatDueDate(task.dueDate)}</b> ·{" "}
+                  <b>{statusText}</b>
+                </p>
+                {task.description && (
+                  <p className="prewrap" style={{ marginBottom: 0 }}>
+                    {task.description}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );
@@ -732,20 +1056,26 @@ export function Attendance({ profile }: { profile: Profile }) {
 }
 
 export function Theses({ profile }: { profile: Profile }) {
-  const [thesis, setThesis] = useState<StudentThesis | null>(null);
+  const [theses, setTheses] = useState<StudentThesis[]>([]);
+  const [selectedThesisId, setSelectedThesisId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyMilestoneId, setBusyMilestoneId] = useState("");
   const [actionNotice, setActionNotice] = useState("");
+  const ownTheses = theses.filter((t) => t.studentId === profile.studentId);
+  const thesis =
+    ownTheses.find((t) => t._id === selectedThesisId) || ownTheses[0] || null;
 
   const loadThesis = async () => {
     setLoading(true);
     setError("");
     try {
       const list = await getTheses(profile.studentId);
-      const found =
-        list.find((t) => t.studentId === profile.studentId) || list[0] || null;
-      setThesis(found);
+      const own = list.filter((t) => t.studentId === profile.studentId);
+      setTheses(own);
+      setSelectedThesisId((current) =>
+        own.some((t) => t._id === current) ? current : own[0]?._id || "",
+      );
     } catch (e) {
       setError(message(e));
     } finally {
@@ -765,10 +1095,12 @@ export function Theses({ profile }: { profile: Profile }) {
     try {
       const res = await updateMilestone(thesis._id, milestoneId, "COMPLETED");
       if (res.success && res.thesis) {
-        setThesis(res.thesis);
-        setActionNotice(
-          "Đã cập nhật mốc đồ án thành công và kích hoạt phân tích AI.",
+        setTheses((current) =>
+          current.map((t) => (t._id === res.thesis._id ? res.thesis : t)),
         );
+        // The workflow saves feedback separately from the PATCH response's thesis snapshot.
+        await loadThesis();
+        setActionNotice("Đã cập nhật mốc đồ án thành công.");
       } else {
         await loadThesis();
         setActionNotice("Đã gửi cập nhật mốc đồ án.");
@@ -818,6 +1150,27 @@ export function Theses({ profile }: { profile: Profile }) {
         Theo dõi tiến độ đề tài và nhận xét tự động từ Cố vấn AI cho từng mốc
         thời gian.
       </p>
+
+      {!loading && ownTheses.length > 1 && (
+        <label className="field">
+          Chọn đồ án
+          <select
+            value={thesis?._id || ""}
+            disabled={!!busyMilestoneId}
+            onChange={(e) => {
+              setSelectedThesisId(e.target.value);
+              setError("");
+              setActionNotice("");
+            }}
+          >
+            {ownTheses.map((item) => (
+              <option key={item._id} value={item._id}>
+                {item.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <ErrorNotice error={error} />
       {actionNotice && (

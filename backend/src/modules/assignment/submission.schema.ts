@@ -1,11 +1,23 @@
 import { Schema } from 'mongoose';
 
+export interface SubmissionAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storagePath?: string;
+}
+
 export interface Submission {
   _id: string;
   studentId: string;
+  assignmentId?: string;
+  courseName?: string;
   assignmentTitle: string;
   content: string;
   criteria: string[];
+  dueDate?: Date;
+  submittedLate?: boolean;
+  attachment?: SubmissionAttachment;
   status: string;
   readTokenHash: string;
   feedback?: {
@@ -29,9 +41,19 @@ export const SubmissionSchema = new Schema<Submission>(
   {
     _id: { type: String, required: true },
     studentId: { type: String, required: true, index: true },
+    assignmentId: { type: String, default: '', index: true },
+    courseName: { type: String, default: '' },
     assignmentTitle: { type: String, required: true },
     content: { type: String, required: true },
     criteria: { type: [String], default: [] },
+    dueDate: { type: Date },
+    submittedLate: { type: Boolean, default: false },
+    attachment: {
+      fileName: String,
+      mimeType: String,
+      sizeBytes: Number,
+      storagePath: String,
+    },
     status: {
       type: String,
       enum: ['QUEUED', 'COMPLETED', 'QUEUE_FAILED', 'FAILED'],

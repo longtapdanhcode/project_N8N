@@ -118,11 +118,22 @@ export class SubmissionListService {
         data: docs.map((doc: any) => ({
           _id: String(doc._id),
           submissionId: String(doc._id),
+          assignmentId: doc.assignmentId || null,
+          courseName: doc.courseName || null,
           studentId: String(doc.studentId),
           studentName: names.get(String(doc.studentId)) ?? null,
           assignmentTitle: doc.assignmentTitle,
           content: doc.content ?? '',
           criteria: strings(doc.criteria),
+          dueDate: iso(doc.dueDate),
+          submittedLate: Boolean(doc.submittedLate),
+          attachment: doc.attachment?.fileName
+            ? {
+                fileName: doc.attachment.fileName,
+                mimeType: doc.attachment.mimeType || 'application/octet-stream',
+                sizeBytes: Number(doc.attachment.sizeBytes) || 0,
+              }
+            : null,
           status: doc.status,
           model: doc.model ?? null,
           feedback: doc.feedback
