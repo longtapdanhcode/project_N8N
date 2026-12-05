@@ -192,9 +192,20 @@ export async function updateThesisMilestone(
   thesisId: string,
   milestoneId: string,
   status: MilestoneStatus,
-  aiFeedback?: string,
+  teacherFeedback?: string,
 ): Promise<boolean> {
-  const data = await serviceRequest<{success: boolean}>(`/theses/${encodeURIComponent(thesisId)}/milestones/${encodeURIComponent(milestoneId)}`, {method:'PATCH', headers:{'Content-Type':'application/json'},body:JSON.stringify({status,aiFeedback})});
+  const payload: Record<string, unknown> = { status };
+  if (teacherFeedback !== undefined) {
+    payload.teacherFeedback = teacherFeedback;
+  }
+  const data = await serviceRequest<{success: boolean}>(
+    `/theses/${encodeURIComponent(thesisId)}/milestones/${encodeURIComponent(milestoneId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
   return data.success;
 }
 
@@ -605,6 +616,89 @@ export async function deleteAssignment(
   );
   if (!response.ok) {
     throw new Error(await readErrorMessage(response, 'Không xóa được bài tập.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên tạo đồ án cho sinh viên và đặt tên học phần / môn đồ án.
+ */
+export async function createThesis(payload: {
+  studentId: string;
+  courseName: string;
+  title?: string;
+  description?: string;
+  department?: string;
+  milestones?: Array<{ title: string; deadline: string }>;
+}): Promise<{ success: boolean; thesis: Thesis }> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/theses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không tạo được đồ án cho sinh viên.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên cập nhật tên học phần, tên đề tài hoặc mô tả của đồ án.
+ */
+export async function updateThesisDetails(
+  id: string,
+  payload: {
+    courseName?: string;
+    title?: string;
+    description?: string;
+    department?: string;
+  },
+): Promise<{ success: boolean; thesis: Thesis }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không cập nhật được thông tin đồ án.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên xóa đồ án.
+ */
+export async function deleteThesis(
+  id: string,
+): Promise<{ success: boolean; deletedId: string }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không xóa được đồ án.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên yêu cầu AI đọc nội dung tệp đề cương hoặc tệp báo cáo đồ án để nhận xét chi tiết.
+ */
+export async function evaluateThesisFile(
+  thesisId: string,
+  kind: 'outline' | 'report',
+): Promise<{ success: boolean; kind: 'outline' | 'report'; thesis: Thesis }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(thesisId)}/files/${kind}/evaluate`,
+    { method: 'POST' },
+  );
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(response, 'AI chưa đánh giá được nội dung tệp này.'),
+    );
   }
   return await response.json();
 }

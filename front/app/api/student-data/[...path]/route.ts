@@ -52,7 +52,8 @@ async function handle(request: NextRequest) {
     "assignments",
     `students/${encodeURIComponent(studentId)}`,
   ];
-  const milestone = /^theses\/([^/]+)\/milestones\/([^/]+)$/.exec(subPath);
+  // Chỉ giảng viên có quyền duyệt trạng thái mốc (milestones); sinh viên chỉ được điền tên đề tài & mô tả.
+  const thesisPatch = /^theses\/([^/]+)$/.exec(subPath);
   if (
     !(request.method === "GET" && allowedRead.includes(subPath)) &&
     !(
@@ -61,7 +62,7 @@ async function handle(request: NextRequest) {
         subPath,
       )
     ) &&
-    !(request.method === "PATCH" && milestone)
+    !(request.method === "PATCH" && thesisPatch)
   ) {
     return NextResponse.json(
       { message: "Không tìm thấy API sinh viên." },
@@ -71,7 +72,8 @@ async function handle(request: NextRequest) {
   if (subPath === "attendance/history") query.set("student_id", studentId);
   if (subPath === "theses") query.set("search", studentId);
   if (subPath === "assignments") query.set("studentId", studentId);
-  if (milestone) {
+  const targetThesisId = thesisPatch?.[1];
+  if (targetThesisId) {
     const ownResponse = await proxyBackend(
       `/theses?search=${encodeURIComponent(studentId)}&pageSize=100`,
     );
@@ -80,7 +82,7 @@ async function handle(request: NextRequest) {
     if (
       !own?.data?.some(
         (thesis: { _id: string; studentId: string }) =>
-          thesis._id === milestone[1] && thesis.studentId === studentId,
+          thesis._id === targetThesisId && thesis.studentId === studentId,
       )
     ) {
       return NextResponse.json(
@@ -120,7 +122,15 @@ async function handle(request: NextRequest) {
         );
       }
     }
-    body = JSON.stringify(data);
+    if (thesisPatch) {
+      // Sinh viên chỉ được điền/cập nhật tên đề tài và mô tả, không đổi tên học phần hay trạng thái.
+      const allowed: Record<string, unknown> = {};
+      if (typeof data.title === "string") allowed.title = data.title;
+      if (typeof data.description === "string") allowed.description = data.description;
+      body = JSON.stringify(allowed);
+    } else {
+      body = JSON.stringify(data);
+    }
   }
   const headers = new Headers({ "Content-Type": "application/json" });
   for (const name of ["idempotency-key", "x-submission-token"]) {

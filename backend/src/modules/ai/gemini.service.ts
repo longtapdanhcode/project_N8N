@@ -69,6 +69,44 @@ export const STRUCTURED_AI_RESPONSE_SCHEMA = {
   ],
 };
 
+export interface ThesisDocumentAiReview {
+  summary: string;
+  score: number;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+}
+
+export const THESIS_DOC_REVIEW_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    summary: {
+      type: Type.STRING,
+      description: 'Nhận xét tổng quan chi tiết (3-5 câu) bằng tiếng Việt dựa trực tiếp vào nội dung tệp sinh viên nộp',
+    },
+    score: {
+      type: Type.NUMBER,
+      description: 'Điểm tham khảo thang 0 đến 10 (có thể lẻ 0.5)',
+    },
+    strengths: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 đến 4 điểm mạnh cụ thể rút ra từ nội dung tệp',
+    },
+    weaknesses: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 đến 4 điểm thiếu sót hoặc chưa rõ cần chỉnh sửa',
+    },
+    suggestions: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+      description: '2 đến 4 đề xuất cải thiện cụ thể cho sinh viên',
+    },
+  },
+  required: ['summary', 'score', 'strengths', 'weaknesses', 'suggestions'],
+};
+
 @Injectable()
 export class GeminiService {
   private readonly logger = new Logger(GeminiService.name);
@@ -205,14 +243,20 @@ export class GeminiService {
 
     const primaryModel = this.configService.get<string>(
       'GEMINI_MODEL',
-      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
     );
     const fallbackModel = this.configService.get<string>(
       'GEMINI_FALLBACK_MODEL',
-      'gemini-1.5-flash',
+      'gemini-3.5-flash-lite',
     );
     const modelChain = Array.from(
-      new Set([primaryModel, fallbackModel, 'gemini-2.0-flash']),
+      new Set([
+        'gemini-3.5-flash-lite',
+        primaryModel,
+        fallbackModel,
+        'gemini-2.5-flash-lite',
+        'gemini-3.8-flash',
+      ]),
     );
 
     const contextText =
@@ -243,6 +287,99 @@ export class GeminiService {
       `All models in fallback chain failed: ${errorMessage}`,
       lastError instanceof Error ? lastError.stack : undefined,
     );
+    throw lastError;
+  }
+
+  /**
+   * Đánh giá chi tiết nội dung tệp đề cương hoặc tệp báo cáo đồ án sinh viên nộp.
+   */
+  async evaluateThesisDocument(input: {
+    kind: 'outline' | 'report';
+    courseName?: string;
+    title: string;
+    description?: string;
+    fileName: string;
+    documentText: string;
+  }): Promise<ThesisDocumentAiReview> {
+    const docLabel =
+      input.kind === 'outline' ? 'Đề cương đồ án' : 'Báo cáo đồ án';
+    const snippet = input.documentText.slice(0, 18_000);
+    const prompt = [
+      `Bạn là giảng viên hướng dẫn đồ án tại Trường Đại học CNTT và Truyền thông Việt - Hàn (VKU).`,
+      `Hãy đọc kỹ nội dung tệp "${docLabel}" mà sinh viên nộp và đưa ra đánh giá chi tiết, khách quan bằng tiếng Việt.`,
+      `Học phần: ${input.courseName || 'Đồ án'}`,
+      `Tên đề tài: ${input.title}`,
+      input.description ? `Mô tả yêu cầu: ${input.description}` : '',
+      `Tên tệp: ${input.fileName}`,
+      `--- NỘI DUNG TỆP SINH VIÊN NỘP ---`,
+      snippet,
+      `--- HẾT NỘI DUNG ---`,
+      `Hãy nhận xét sát nội dung thực tế trong tệp (mục tiêu, phạm vi, kiến trúc/phương pháp, kết quả, tính logic và trình bày), cho điểm tham khảo 0-10 và nêu rõ điểm mạnh, thiếu sót, gợi ý chỉnh sửa.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const primaryModel = this.configService.get<string>(
+      'GEMINI_MODEL',
+      'gemini-3.5-flash-lite',
+    );
+    const fallbackModel = this.configService.get<string>(
+      'GEMINI_FALLBACK_MODEL',
+      'gemini-3.5-flash-lite',
+    );
+    const modelChain = Array.from(
+      new Set([
+        'gemini-3.5-flash-lite',
+        primaryModel,
+        fallbackModel,
+        'gemini-2.5-flash-lite',
+        'gemini-3.8-flash',
+      ]),
+    );
+
+    let lastError: any;
+    for (const model of modelChain) {
+      try {
+        return await this.executeWithRetry(async () => {
+          const response = await this.ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: THESIS_DOC_REVIEW_SCHEMA,
+              temperature: 0.3,
+            },
+          });
+          const text = response.text;
+          if (!text) {
+            throw new Error(`Empty response from Gemini model '${model}'.`);
+          }
+          const parsed = JSON.parse(text) as ThesisDocumentAiReview;
+          const rawScore = Number(parsed.score);
+          const score = Number.isFinite(rawScore)
+            ? Math.max(0, Math.min(10, Math.round(rawScore * 10) / 10))
+            : 0;
+          return {
+            summary: String(parsed.summary || '').trim(),
+            score,
+            strengths: Array.isArray(parsed.strengths)
+              ? parsed.strengths.filter((s) => typeof s === 'string' && s.trim())
+              : [],
+            weaknesses: Array.isArray(parsed.weaknesses)
+              ? parsed.weaknesses.filter((s) => typeof s === 'string' && s.trim())
+              : [],
+            suggestions: Array.isArray(parsed.suggestions)
+              ? parsed.suggestions.filter((s) => typeof s === 'string' && s.trim())
+              : [],
+          };
+        }, model);
+      } catch (error: any) {
+        lastError = error;
+        this.logger.warn(
+          `Thesis doc evaluation model '${model}' failed: ${error?.message || error}`,
+        );
+      }
+    }
     throw lastError;
   }
 

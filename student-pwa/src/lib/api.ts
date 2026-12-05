@@ -303,19 +303,41 @@ export interface Milestone {
   deadline: string;
   status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
   aiFeedback?: string | null;
+  teacherFeedback?: string | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface ThesisFileAiReview {
+  summary: string;
+  score: number;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+  evaluatedAt?: string;
+}
+
+export interface ThesisFileAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  hasExtractedText?: boolean;
+  aiReview?: ThesisFileAiReview | null;
+  uploadedAt?: string;
 }
 
 export interface StudentThesis {
   _id: string;
   title: string;
+  courseName?: string;
   description?: string;
   studentId: string;
   studentName: string;
   advisorId?: string;
   advisorName?: string;
   department?: string;
+  outlineFile?: ThesisFileAttachment | null;
+  reportFile?: ThesisFileAttachment | null;
   progressPercent: number;
   defenseStatus: string;
   milestones: Milestone[];
@@ -345,3 +367,52 @@ export const updateMilestone = async (
     130_000,
   );
 };
+
+export const updateStudentThesisDetails = async (
+  thesisId: string,
+  payload: { title: string; description?: string },
+) => {
+  return await request<{ success: boolean; thesis: StudentThesis }>(
+    apiUrl(`theses/${encodeURIComponent(thesisId)}`),
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+    30_000,
+  );
+};
+
+export async function uploadStudentThesisFile(
+  thesisId: string,
+  kind: "outline" | "report",
+  file: File,
+): Promise<{ success: boolean; kind: "outline" | "report"; thesis: StudentThesis }> {
+  const MAX_BYTES = 10 * 1024 * 1024;
+  if (file.size > MAX_BYTES) {
+    throw new Error("Tệp vượt quá giới hạn tối đa 10 MB.");
+  }
+  const form = new FormData();
+  form.set("file", file, file.name);
+  const response = await fetch(
+    apiUrl(`theses/${encodeURIComponent(thesisId)}/files/${kind}`),
+    {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(60_000),
+    },
+  );
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(
+      Array.isArray(err.message)
+        ? err.message.join(", ")
+        : err.message || `Tải tệp thất bại (${response.status})`,
+    );
+  }
+  return (await response.json()) as {
+    success: boolean;
+    kind: "outline" | "report";
+    thesis: StudentThesis;
+  };
+}
