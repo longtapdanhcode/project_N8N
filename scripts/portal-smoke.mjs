@@ -132,10 +132,43 @@ const backend = createServer(async (req, res) => {
       : send({ message: "Invalid token" }, 401);
   if (url.pathname === "/faq/ask") return send({ answer: "Phản hồi kiểm thử" });
   if (url.pathname === "/attendance/history") return send({ data: [] });
+  if (url.pathname === "/attendance/student/SV_FIXTURE")
+    return send({
+      student: { studentId: "SV_FIXTURE", fullName: "Tài khoản kiểm thử", classId: "23IT1" },
+      summary: {
+        totalSessions: 2,
+        attendedSessions: 1,
+        absentSessions: 1,
+        excusedAbsences: 0,
+        totalPeriods: 4,
+        presentPeriods: 2,
+        absentPeriods: 2,
+        excusedPeriods: 0,
+        absenceRate: 0.5,
+        status: "PROHIBITED",
+      },
+      bySubject: [
+        {
+          subject: "Lập trình Web",
+          totalSessions: 2,
+          totalPeriods: 4,
+          presentSessions: 1,
+          presentPeriods: 2,
+          absentSessions: 1,
+          absentPeriods: 2,
+          excusedSessions: 0,
+          excusedPeriods: 0,
+          absenceRate: 0.5,
+          status: "PROHIBITED",
+        },
+      ],
+      sessions: [],
+    });
   if (url.pathname === "/attendance/offline-sync")
     return send({ success: true, ack_token: "ack-fixture" });
   if (
     url.pathname === "/course-registration/register" ||
+    url.pathname === "/theses/own-thesis" ||
     url.pathname === "/theses/own-thesis/milestones/m1"
   )
     return send({ success: true });
@@ -516,35 +549,32 @@ try {
     200,
   );
   assert.equal(received.at(-1).body.student_id, "SV_FIXTURE");
+  // Sinh viên không thể tự điểm danh; chỉ được xem số tiết vắng theo môn của chính mình.
   assert.equal(
     (
       await request(
         "/api/student-data/attendance/offline-sync",
-        jsonPost({ records: [{ student_id: "OTHER_ACCOUNT" }] }, student),
+        jsonPost(
+          { records: [{ student_id: "SV_FIXTURE", timestamp: "2026-10-16T01:00:00Z" }] },
+          student,
+        ),
       )
     ).status,
-    403,
+    404,
   );
-  const attendance = jsonPost(
-    {
-      records: [
-        { student_id: "SV_FIXTURE", timestamp: "2026-10-16T01:00:00Z" },
-      ],
-    },
-    student,
+  const myAttendance = await request(
+    "/api/student-data/attendance/me?studentId=FORGED",
+    { headers },
   );
-  attendance.headers["Idempotency-Key"] = "fixture-id";
+  assert.equal(myAttendance.status, 200);
+  assert.equal(received.at(-1).path, "/attendance/student/SV_FIXTURE");
+  assert.equal((await myAttendance.json()).bySubject[0].absentPeriods, 2);
   assert.equal(
-    (await request("/api/student-data/attendance/offline-sync", attendance))
+    (await request("/api/student-data/attendance/student/OTHER", { headers }))
       .status,
-    200,
+    404,
   );
-  assert.equal(received.at(-1).body.records[0].student_id, "SV_FIXTURE");
-  assert.equal(
-    received.at(-1).body.records[0].timestamp,
-    "2026-10-16T01:00:00Z",
-  );
-  assert.equal(received.at(-1).headers["idempotency-key"], "fixture-id");
+  // Chỉ giảng viên có quyền duyệt mốc đồ án; sinh viên không thể tự PATCH milestones.
   for (const id of ["own-thesis", "other-thesis"]) {
     const options = {
       ...jsonPost({ status: "COMPLETED" }, student),
@@ -553,8 +583,38 @@ try {
     assert.equal(
       (await request(`/api/student-data/theses/${id}/milestones/m1`, options))
         .status,
+      404,
+    );
+  }
+  assert.equal(
+    (
+      await request("/api/teacher-data/theses/own-thesis/milestones/m1", {
+        ...jsonPost({ status: "COMPLETED", teacherFeedback: "Đạt yêu cầu" }, teacher),
+        method: "PATCH",
+      })
+    ).status,
+    200,
+  );
+  // Sinh viên chỉ được sửa tên đề tài & mô tả của đồ án mình (không đổi được tên học phần hay đồ án người khác).
+  for (const id of ["own-thesis", "other-thesis"]) {
+    const options = {
+      ...jsonPost(
+        { title: "Đề tài mới", description: "Mô tả", courseName: "FORGED" },
+        student,
+      ),
+      method: "PATCH",
+    };
+    assert.equal(
+      (await request(`/api/student-data/theses/${id}`, options)).status,
       id === "own-thesis" ? 200 : 403,
     );
+    if (id === "own-thesis") {
+      assert.equal(received.at(-1).path, "/theses/own-thesis");
+      assert.deepEqual(received.at(-1).body, {
+        title: "Đề tài mới",
+        description: "Mô tả",
+      });
+    }
   }
   for (const path of [
     "/api/student-data/timetable?from=2026-11-16&studentId=FORGED",

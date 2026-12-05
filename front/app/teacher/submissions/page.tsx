@@ -4,6 +4,7 @@ import { DashboardShell } from "@/components/layout/DashboardShell";
 import { TableLoadingSkeleton } from "@/components/table";
 import { SubmissionsTableClient } from "./SubmissionsTableClient";
 import { fetchSubmissions } from "@/lib/submissions";
+import { getAssignments, getClassList } from "@/lib/api";
 
 export const instant = false;
 
@@ -35,24 +36,29 @@ async function SubmissionsDataContent({
   const sortBy = searchParams.sort || "createdAt";
   const sortOrder = searchParams.order || "desc";
 
-  const result = await fetchSubmissions({
-    page,
-    pageSize: 20,
-    search,
-    status,
-    sortBy,
-    sortOrder,
-  });
+  const [result, assignmentsRes, classList] = await Promise.all([
+    fetchSubmissions({
+      page,
+      pageSize: 20,
+      search,
+      status,
+      sortBy,
+      sortOrder,
+    }),
+    getAssignments(),
+    getClassList(),
+  ]);
 
   return (
     <div className="space-y-4">
       {/* Tiêu đề trang đã có ở DashboardShell; ở đây chỉ mô tả ngắn và tổng thật từ backend. */}
       <div className="flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[var(--muted)]">
-          Bài sinh viên nộp và nhận xét AI chấm theo tiêu chí. Điểm AI chỉ để tham khảo.
+          Giao bài tập kèm thời hạn nộp, xem tệp sinh viên gửi, đánh giá AI và xác nhận điểm chốt.
         </p>
         <p className="font-mono tabular-nums text-[var(--muted)]">
-          Tổng <span className="text-[var(--text)]">{result.total}</span> bài nộp
+          <span className="text-[var(--text)]">{assignmentsRes.total}</span> bài đã giao ·{" "}
+          <span className="text-[var(--text)]">{result.total}</span> bài nộp
         </p>
       </div>
 
@@ -62,6 +68,8 @@ async function SubmissionsDataContent({
         page={result.page}
         pageSize={result.pageSize}
         totalPages={result.totalPages}
+        initialAssignments={assignmentsRes.data}
+        classList={classList}
       />
     </div>
   );

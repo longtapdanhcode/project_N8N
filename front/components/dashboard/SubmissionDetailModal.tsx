@@ -9,8 +9,10 @@ import {
   Check,
   CircleCheck,
   CircleDashed,
+  Download,
   Lightbulb,
   LoaderCircle,
+  Paperclip,
   Save,
   Sparkles,
   TriangleAlert,
@@ -383,7 +385,27 @@ export function SubmissionDetailModal({
       </section>
 
       <section className="mt-4 space-y-2 border-t border-[var(--border)] pt-4">
-        <h3 className="text-xs font-semibold">Nội dung bài nộp</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold">Nội dung bài nộp</h3>
+          {submission.attachment && (
+            <a
+              href={`/api/teacher-data/submissions/${encodeURIComponent(submission._id)}/file`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--primary)] hover:border-[var(--primary)]"
+            >
+              <Paperclip className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>{submission.attachment.fileName}</span>
+              <span className="font-mono text-[10px] text-[var(--muted)]">
+                ({(submission.attachment.sizeBytes / 1024).toFixed(1)} KB)
+              </span>
+              <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </a>
+          )}
+        </div>
+        {submission.submittedLate && (
+          <p className="text-[11px] text-[var(--warning)]">
+            Lưu ý: Bài nộp này được gửi sau thời hạn quy định.
+          </p>
+        )}
         <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-xs leading-relaxed">
           {submission.content || "(Bài nộp không có nội dung văn bản)"}
         </pre>

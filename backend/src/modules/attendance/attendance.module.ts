@@ -6,6 +6,8 @@ import { Student, StudentSchema } from '../student/schemas/student.schema';
 import {
   AttendanceRecord,
   AttendanceRecordSchema,
+  GradeRecord,
+  GradeRecordSchema,
 } from '../academic-warning/schemas/student-warning.schema';
 import { AttendanceController } from './attendance.controller';
 import { AttendanceService } from './attendance.service';
@@ -17,6 +19,7 @@ import { AttendanceService } from './attendance.service';
     MongooseModule.forFeature([
       { name: Student.name, schema: StudentSchema },
       { name: AttendanceRecord.name, schema: AttendanceRecordSchema },
+      { name: GradeRecord.name, schema: GradeRecordSchema },
     ]),
   ],
   controllers: [AttendanceController],

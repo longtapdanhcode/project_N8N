@@ -12,6 +12,7 @@ import {
   ClassRosterResponse,
   SessionAttendanceStatus,
   StudentAttendanceDetail,
+  AssignmentItem,
 } from '../types';
 import { BACKEND_URL, withPortalKey } from './backend';
 
@@ -191,9 +192,20 @@ export async function updateThesisMilestone(
   thesisId: string,
   milestoneId: string,
   status: MilestoneStatus,
-  aiFeedback?: string,
+  teacherFeedback?: string,
 ): Promise<boolean> {
-  const data = await serviceRequest<{success: boolean}>(`/theses/${encodeURIComponent(thesisId)}/milestones/${encodeURIComponent(milestoneId)}`, {method:'PATCH', headers:{'Content-Type':'application/json'},body:JSON.stringify({status,aiFeedback})});
+  const payload: Record<string, unknown> = { status };
+  if (teacherFeedback !== undefined) {
+    payload.teacherFeedback = teacherFeedback;
+  }
+  const data = await serviceRequest<{success: boolean}>(
+    `/theses/${encodeURIComponent(thesisId)}/milestones/${encodeURIComponent(milestoneId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
   return data.success;
 }
 
@@ -456,9 +468,11 @@ export async function deleteGrade(
 export async function getClassAttendanceRoster(
   classId: string,
   session?: string,
+  subject?: string,
 ): Promise<ClassRosterResponse> {
   const params = new URLSearchParams({ classId });
   if (session?.trim()) params.set('session', session.trim());
+  if (subject?.trim()) params.set('subject', subject.trim());
   const response = await apiFetch(
     `${BACKEND_BASE_URL}/attendance/class-roster?${params.toString()}`,
     { cache: 'no-store' },
@@ -470,11 +484,13 @@ export async function getClassAttendanceRoster(
 }
 
 /**
- * Lưu điểm danh một buổi học theo lớp (tự động cập nhật số lượt vắng & cảnh báo Điều 14).
+ * Lưu điểm danh một buổi học theo lớp & môn học (tự động cập nhật số tiết/buổi vắng & cảnh báo Điều 14).
  */
 export async function saveClassAttendanceSession(payload: {
   classId: string;
   session: string;
+  subject?: string;
+  periods?: number;
   date?: string;
   entries: Array<{
     studentId: string;
@@ -485,6 +501,8 @@ export async function saveClassAttendanceSession(payload: {
   success: boolean;
   classId: string;
   session: string;
+  subject?: string;
+  periods?: number;
   date: string;
   savedCount: number;
   presentCount: number;
@@ -514,6 +532,179 @@ export async function getStudentAttendanceDetail(
   );
   if (!response.ok) {
     throw new Error(await readErrorMessage(response, 'Không tải được lịch sử điểm danh sinh viên.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Danh sách bài tập giảng viên đã giao.
+ */
+export async function getAssignments(options: {
+  classId?: string;
+  status?: string;
+} = {}): Promise<{ data: AssignmentItem[]; total: number }> {
+  const params = new URLSearchParams();
+  if (options.classId?.trim()) params.set('classId', options.classId.trim());
+  if (options.status && options.status !== 'ALL') params.set('status', options.status);
+  try {
+    const response = await apiFetch(
+      `${BACKEND_BASE_URL}/assignments${params.size ? `?${params}` : ''}`,
+      { cache: 'no-store' },
+    );
+    if (response.ok) return await response.json();
+  } catch {
+    return { data: [], total: 0 };
+  }
+  return { data: [], total: 0 };
+}
+
+/**
+ * Giảng viên tạo bài tập mới với thời hạn nộp và tiêu chí chấm AI.
+ */
+export async function createAssignment(payload: {
+  title: string;
+  description: string;
+  courseName?: string;
+  classId?: string;
+  criteria: string[];
+  dueDate: string;
+  allowLate?: boolean;
+}): Promise<{ success: boolean; assignment: AssignmentItem }> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/assignments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không giao được bài tập mới.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên cập nhật bài tập đã giao (hạn nộp, tiêu chí, mô tả).
+ */
+export async function updateAssignment(
+  id: string,
+  payload: {
+    title?: string;
+    description?: string;
+    courseName?: string;
+    classId?: string;
+    criteria?: string[];
+    dueDate?: string;
+    allowLate?: boolean;
+  },
+): Promise<{ success: boolean; assignment: AssignmentItem }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/assignments/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không cập nhật được bài tập.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên xóa bài tập đã giao.
+ */
+export async function deleteAssignment(
+  id: string,
+): Promise<{ success: boolean; deletedId: string }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/assignments/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không xóa được bài tập.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên tạo đồ án cho sinh viên và đặt tên học phần / môn đồ án.
+ */
+export async function createThesis(payload: {
+  studentId: string;
+  courseName: string;
+  title?: string;
+  description?: string;
+  department?: string;
+  milestones?: Array<{ title: string; deadline: string }>;
+}): Promise<{ success: boolean; thesis: Thesis }> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/theses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không tạo được đồ án cho sinh viên.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên cập nhật tên học phần, tên đề tài hoặc mô tả của đồ án.
+ */
+export async function updateThesisDetails(
+  id: string,
+  payload: {
+    courseName?: string;
+    title?: string;
+    description?: string;
+    department?: string;
+  },
+): Promise<{ success: boolean; thesis: Thesis }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không cập nhật được thông tin đồ án.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên xóa đồ án.
+ */
+export async function deleteThesis(
+  id: string,
+): Promise<{ success: boolean; deletedId: string }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không xóa được đồ án.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên yêu cầu AI đọc nội dung tệp đề cương hoặc tệp báo cáo đồ án để nhận xét chi tiết.
+ */
+export async function evaluateThesisFile(
+  thesisId: string,
+  kind: 'outline' | 'report',
+): Promise<{ success: boolean; kind: 'outline' | 'report'; thesis: Thesis }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/theses/${encodeURIComponent(thesisId)}/files/${kind}/evaluate`,
+    { method: 'POST' },
+  );
+  if (!response.ok) {
+    throw new Error(
+      await readErrorMessage(response, 'AI chưa đánh giá được nội dung tệp này.'),
+    );
   }
   return await response.json();
 }

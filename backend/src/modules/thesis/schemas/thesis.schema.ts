@@ -31,9 +31,31 @@ export class Milestone {
 
   @Prop({ type: String, default: null })
   aiFeedback?: string;
+
+  @Prop({ type: String, default: '' })
+  teacherFeedback?: string;
 }
 
 export const MilestoneSchema = SchemaFactory.createForClass(Milestone);
+
+export interface ThesisFileAiReview {
+  summary: string;
+  score: number;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+  evaluatedAt: Date;
+}
+
+export interface ThesisFileAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storagePath?: string;
+  extractedText?: string;
+  aiReview?: ThesisFileAiReview | null;
+  uploadedAt: Date;
+}
 
 export type ThesisDocument = HydratedDocument<Thesis>;
 
@@ -44,6 +66,9 @@ export type ThesisDocument = HydratedDocument<Thesis>;
 export class Thesis {
   @Prop({ required: true, trim: true })
   title: string;
+
+  @Prop({ trim: true, default: '' })
+  courseName?: string;
 
   @Prop({ trim: true })
   description?: string;
@@ -68,6 +93,48 @@ export class Thesis {
 
   @Prop({ default: 'NOT_ELIGIBLE' })
   defenseStatus?: string;
+
+  @Prop({
+    type: {
+      fileName: String,
+      mimeType: String,
+      sizeBytes: Number,
+      storagePath: String,
+      extractedText: String,
+      aiReview: {
+        summary: String,
+        score: Number,
+        strengths: [String],
+        weaknesses: [String],
+        suggestions: [String],
+        evaluatedAt: Date,
+      },
+      uploadedAt: Date,
+    },
+    default: null,
+  })
+  outlineFile?: ThesisFileAttachment | null;
+
+  @Prop({
+    type: {
+      fileName: String,
+      mimeType: String,
+      sizeBytes: Number,
+      storagePath: String,
+      extractedText: String,
+      aiReview: {
+        summary: String,
+        score: Number,
+        strengths: [String],
+        weaknesses: [String],
+        suggestions: [String],
+        evaluatedAt: Date,
+      },
+      uploadedAt: Date,
+    },
+    default: null,
+  })
+  reportFile?: ThesisFileAttachment | null;
 
   @Prop({
     type: [MilestoneSchema],

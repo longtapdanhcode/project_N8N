@@ -6,19 +6,41 @@ export interface Milestone {
   deadline: string;
   status: MilestoneStatus;
   aiFeedback?: string;
+  teacherFeedback?: string;
   submittedAt?: string;
   submissionUrl?: string;
+}
+
+export interface ThesisFileAiReview {
+  summary: string;
+  score: number;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+  evaluatedAt: string;
+}
+
+export interface ThesisFileAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  hasExtractedText?: boolean;
+  aiReview?: ThesisFileAiReview | null;
+  uploadedAt: string;
 }
 
 export interface Thesis {
   _id: string;
   title: string;
+  courseName?: string;
   description?: string;
   studentId: string;
   studentName?: string;
   advisorId?: string;
   advisorName?: string;
   department?: string;
+  outlineFile?: ThesisFileAttachment | null;
+  reportFile?: ThesisFileAttachment | null;
   milestones: Milestone[];
   progressPercent: number;
   defenseStatus?: 'NOT_ELIGIBLE' | 'ELIGIBLE' | 'DEFENDED';
@@ -72,9 +94,26 @@ export interface ClassRosterStudent {
 export interface ClassRosterResponse {
   classId: string;
   sessions: string[];
+  subjects?: string[];
   suggestedSession: string;
   summary: AttendanceSummary;
   students: ClassRosterStudent[];
+}
+
+export interface SubjectAttendanceSummary {
+  key?: string;
+  subject: string;
+  classId?: string;
+  totalSessions: number;
+  totalPeriods: number;
+  presentSessions: number;
+  presentPeriods: number;
+  absentSessions: number;
+  absentPeriods: number;
+  excusedSessions: number;
+  excusedPeriods: number;
+  absenceRate: number;
+  status: AttendanceStatus;
 }
 
 export interface StudentAttendanceDetail {
@@ -90,12 +129,20 @@ export interface StudentAttendanceDetail {
     attendedSessions: number;
     absentSessions: number;
     excusedAbsences: number;
+    totalPeriods?: number;
+    presentPeriods?: number;
+    absentPeriods?: number;
+    excusedPeriods?: number;
     absenceRate: number;
     status: AttendanceStatus;
   };
+  bySubject?: SubjectAttendanceSummary[];
   sessions: Array<{
     _id: string;
+    groupKey?: string;
     session: string;
+    subject?: string;
+    periods?: number;
     status: SessionAttendanceStatus;
     classId: string;
     date: string;
@@ -174,19 +221,45 @@ export interface TeacherReview {
   reviewedAt: string;
 }
 
+export interface SubmissionAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface Submission {
   _id: string;
   submissionId?: string;
+  assignmentId?: string;
   studentId: string;
   studentName?: string;
   courseName?: string;
   assignmentTitle: string;
   content: string;
   criteria?: string[];
+  dueDate?: string;
+  submittedLate?: boolean;
+  attachment?: SubmissionAttachment;
   status: 'QUEUED' | 'PENDING' | 'COMPLETED' | 'FAILED' | 'QUEUE_FAILED';
   model?: string;
   feedback?: SubmissionFeedback;
   teacherReview?: TeacherReview;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignmentItem {
+  _id: string;
+  title: string;
+  description: string;
+  courseName: string;
+  classId: string;
+  criteria: string[];
+  dueDate: string;
+  allowLate: boolean;
+  isPastDue: boolean;
+  createdBy: string;
+  submissionCount: number;
   createdAt: string;
   updatedAt: string;
 }
