@@ -56,7 +56,7 @@ createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   const input = JSON.parse(raw);
   res.writeHead(200, { "Content-Type": "application/json" })
-    .end(JSON.stringify({ text: input.content.parts[0].text, dimensions: input.embedContentConfig.outputDimensionality }));
+    .end(JSON.stringify({ text: input.content.parts[0].text, dimensions: input.outputDimensionality }));
 }).listen(5680, "127.0.0.1");
 `;
 

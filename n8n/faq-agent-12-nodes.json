@@ -182,7 +182,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'models/gemini-embedding-001', content: { parts: [{ text: $json.searchQuery }] }, embedContentConfig: { outputDimensionality: 768 } }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: 'models/gemini-embedding-001', content: { parts: [{ text: $json.searchQuery }] }, outputDimensionality: 768 }) }}",
         "options": {
           "timeout": 20000
         }
