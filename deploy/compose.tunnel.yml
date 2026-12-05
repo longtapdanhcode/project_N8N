@@ -1,0 +1,33 @@
+# Cloudflare Tunnel: không mở cổng nào ra Internet; cloudflared kết nối ra Cloudflare.
+# Cloudflare lo HTTPS. Tên miền phải dùng nameserver của Cloudflare.
+#
+# Trong Cloudflare Zero Trust → Networks → Tunnels: tạo tunnel, chép token vào
+# CLOUDFLARE_TUNNEL_TOKEN trong .env, rồi thêm Public Hostname:
+#   APP_DOMAIN  →  HTTP  caddy:80
+
+services:
+  # Caddy chỉ nằm trong mạng Docker. Nó lấy IP thật từ CF-Connecting-IP (do Cloudflare
+  # ghi) thay cho X-Forwarded-For, vì phần đầu X-Forwarded-For có thể do trình duyệt tự đặt.
+  caddy:
+    image: caddy:2.11.2-alpine
+    restart: unless-stopped
+    volumes:
+      - ./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      vku-portal:
+        condition: service_healthy
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.0
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Đặt CLOUDFLARE_TUNNEL_TOKEN trong .env}
+    depends_on:
+      - caddy
+
+volumes:
+  caddy_data:
+  caddy_config:

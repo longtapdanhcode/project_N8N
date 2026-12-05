@@ -1,0 +1,19 @@
+# Dùng với deploy/compose.https.yml. Caddy tự chuyển http → https và gia hạn chứng chỉ.
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Đồng bộ sinh viên từ Supabase gọi thẳng backend. Chỉ bỏ ghi chú khi dùng tính năng
+	# này và đã đặt SUPABASE_WEBHOOK_SECRET trong backend/.env.
+	# handle /api/v1/internal/sync/* {
+	# 	reverse_proxy vku-backend:3001
+	# }
+
+	# Caddy bỏ X-Forwarded-For do trình duyệt gửi và ghi IP thật của kết nối,
+	# nên cổng 3000 đọc được IP người dùng cho giới hạn đăng nhập.
+	reverse_proxy vku-portal:3000
+}

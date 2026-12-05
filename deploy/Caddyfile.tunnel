@@ -1,0 +1,23 @@
+# Dùng với deploy/compose.tunnel.yml. Cloudflare đã lo HTTPS; Caddy chỉ nhận HTTP
+# từ cloudflared trong mạng Docker, không mở cổng ra máy.
+{
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	header -Server
+
+	# Đồng bộ sinh viên từ Supabase gọi thẳng backend. Chỉ bỏ ghi chú khi dùng tính năng
+	# này và đã đặt SUPABASE_WEBHOOK_SECRET trong backend/.env.
+	# handle /api/v1/internal/sync/* {
+	# 	reverse_proxy vku-backend:3001
+	# }
+
+	reverse_proxy vku-portal:3000 {
+		# Chỉ cloudflared gọi được Caddy, nên CF-Connecting-IP là IP thật của người dùng.
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		header_up X-Forwarded-Proto https
+	}
+}
