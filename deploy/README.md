@@ -98,7 +98,23 @@ Mở `http://localhost:5678`, tạo tài khoản chủ, import các workflow tro
 
 ## 5. Đồng bộ sinh viên từ Supabase (tùy chọn)
 
-Supabase gọi thẳng backend tại `/api/v1/internal/sync/*`. Đường này đóng mặc định. Chỉ mở khi dùng tính năng đó: đặt `SUPABASE_WEBHOOK_SECRET` trong `backend/.env`, bỏ ghi chú khối `handle /api/v1/internal/sync/*` trong Caddyfile đang dùng, rồi chạy lại Caddy.
+Mỗi lần thêm, sửa hoặc xóa một dòng trong bảng `students` của Supabase, trigger gửi sự kiện sang backend tại `/api/v1/internal/sync/supabase-student`, và backend cập nhật MongoDB. Xóa trên Supabase thì sinh viên chuyển sang `INACTIVE`, không mất dữ liệu.
+
+Đường này đóng mặc định. Để bật:
+
+1. Đặt `SUPABASE_WEBHOOK_SECRET` trong `backend/.env` bằng `openssl rand -hex 48`, rồi chạy lại backend.
+2. Bỏ ghi chú khối `handle /api/v1/internal/sync/*` trong Caddyfile đang dùng, rồi chạy lại Caddy.
+3. Trong Supabase → SQL Editor, tạo 2 secret Vault (thay giá trị thật, không lưu vào file):
+
+   ```sql
+   select vault.create_secret('https://app.vkuai.id.vn/api/v1/internal/sync/supabase-student', 'vku_sync_url');
+   select vault.create_secret('<giá trị SUPABASE_WEBHOOK_SECRET>', 'vku_sync_secret');
+   ```
+
+4. Chạy toàn bộ [supabase-student-sync.sql](supabase-student-sync.sql) trong SQL Editor.
+5. Thử: đổi `status` của một sinh viên trên Supabase, xem MongoDB đổi theo. Lỗi gửi nằm ở `net._http_response`.
+
+Không dùng mục Database Webhooks có sẵn của Supabase: khi xóa, nó gửi `record = null` và backend trả 400.
 
 ## 6. Kiểm tra sau khi lên
 
