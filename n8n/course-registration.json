@@ -196,7 +196,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH slot_reservation AS (\n UPDATE class_sections SET current_enrolled=current_enrolled+1, updated_at=now()\n WHERE id=$3 AND course_id=$2 AND current_enrolled<max_capacity RETURNING id\n), enrollment_record AS (\n INSERT INTO enrollments (id,student_id,course_id,class_section_id,semester,status,registered_at)\n SELECT gen_random_uuid(),$1,$2,$3,$4,'ENROLLED',now() FROM slot_reservation RETURNING *\n) SELECT * FROM enrollment_record;",
+        "query": "WITH slot_reservation AS (\n UPDATE class_sections SET current_enrolled=current_enrolled+1, updated_at=now()\n WHERE id=$3 AND course_id=$2 AND current_enrolled<max_capacity RETURNING id\n), enrollment_record AS (\n INSERT INTO enrollments (id,student_id,course_id,class_section_id,semester,status,registered_at)\n SELECT gen_random_uuid(),$1,$2,$3,$4,'ENROLLED',now() AT TIME ZONE 'UTC' FROM slot_reservation RETURNING *\n) SELECT *, to_char(registered_at, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS registered_at_utc FROM enrollment_record;",
         "options": {
           "queryReplacement": "={{ [$('2. Verify HMAC Code').first().json.student_id, $('2. Verify HMAC Code').first().json.course_id, $('2. Verify HMAC Code').first().json.class_section_id, $('2. Verify HMAC Code').first().json.semester] }}",
           "queryBatching": "single"
@@ -215,7 +215,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const tx=$input.first().json;\nconst req=$('2. Verify HMAC Code').first().json;\nconst sec=$('5. Check Capacity').first().json;\nif (!tx.id) throw new Error('409: Lớp học phần đã hết chỗ.');\nreturn [{json:{success:true,message:'Đăng ký học phần thành công!',transaction_id:tx.id,student_id:req.student_id,\n email:req.student_email || req.email || '',course_id:req.course_id,course_code:req.course_id,course_name:sec.course_name,\n class_section_id:req.class_section_id,schedule:'Thứ '+sec.schedule_day+' · Tiết '+sec.start_period+'–'+sec.end_period,\n registered_at:tx.registered_at || new Date().toISOString()}}];"
+        "jsCode": "const tx=$input.first().json;\n// registered_at là timestamp không múi giờ (lưu theo UTC); driver Postgres của n8n hiểu nhầm\n// thành giờ địa phương nên lệch 7 giờ. Dùng chuỗi UTC do SQL dựng sẵn.\nconst registeredAt=tx.registered_at_utc || new Date().toISOString();\nconst registeredAtDisplay=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(registeredAt));\nconst req=$('2. Verify HMAC Code').first().json;\nconst sec=$('5. Check Capacity').first().json;\nif (!tx.id) throw new Error('409: Lớp học phần đã hết chỗ.');\nreturn [{json:{success:true,message:'Đăng ký học phần thành công!',transaction_id:tx.id,student_id:req.student_id,\n email:req.student_email || req.email || '',course_id:req.course_id,course_code:req.course_id,course_name:sec.course_name,\n class_section_id:req.class_section_id,schedule:'Thứ '+sec.schedule_day+' · Tiết '+sec.start_period+'–'+sec.end_period,\n registered_at:registeredAt,registered_at_display:registeredAtDisplay}}];"
       },
       "id": "a1f2c9e9-69ab-4f29-aba2-e45378cb88d0",
       "name": "10. Format Output Data",
@@ -231,7 +231,7 @@
       "parameters": {
         "sendTo": "={{ $json.email }}",
         "subject": "=[VKU] Xác nhận Đăng ký Học phần Thành công - {{ $json.course_name }}",
-        "message": "=<h3>XÁC NHẬN GIAO DỊCH ĐĂNG KÝ HỌC PHẦN THÀNH CÔNG</h3><p>Xin chào sinh viên <b>{{ $json.student_id }}</b>,</p><p>Bạn đã đăng ký thành công lớp học phần với thông tin chi tiết:</p><ul><li><b>Mã giao dịch (TxID):</b> {{ $json.transaction_id }}</li><li><b>Học phần:</b> {{ $json.course_name }} ({{$json.course_id }})</li><li><b>Lớp học phần:</b> {{ $json.class_section_id }}</li><li><b>Thời khóa biểu:</b> {{ $json.schedule }}</li><li><b>Thời điểm ghi nhận:</b> {{ $json.registered_at }}</li></ul><p>Hệ thống hỗ trợ sinh viên VKU AI Student Support System.</p>",
+        "message": "=<h3>XÁC NHẬN GIAO DỊCH ĐĂNG KÝ HỌC PHẦN THÀNH CÔNG</h3><p>Xin chào sinh viên <b>{{ $json.student_id }}</b>,</p><p>Bạn đã đăng ký thành công lớp học phần với thông tin chi tiết:</p><ul><li><b>Mã giao dịch (TxID):</b> {{ $json.transaction_id }}</li><li><b>Học phần:</b> {{ $json.course_name }} ({{$json.course_id }})</li><li><b>Lớp học phần:</b> {{ $json.class_section_id }}</li><li><b>Thời khóa biểu:</b> {{ $json.schedule }}</li><li><b>Thời điểm ghi nhận:</b> {{ $json.registered_at_display }} (giờ Việt Nam)</li></ul><p>Hệ thống hỗ trợ sinh viên VKU AI Student Support System.</p>",
         "options": {}
       },
       "id": "5f1d36d0-882e-4053-aad1-b2834dec2cab",
