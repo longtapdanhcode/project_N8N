@@ -49,11 +49,26 @@ describe('AttendanceService', () => {
           provide: require('@nestjs/mongoose').getModelToken(require('../student/schemas/student.schema').Student.name),
           useValue: {
             find: jest.fn().mockReturnThis(),
+            sort: jest.fn().mockReturnThis(),
             skip: jest.fn().mockReturnThis(),
             limit: jest.fn().mockReturnThis(),
             lean: jest.fn().mockReturnThis(),
             exec: jest.fn().mockResolvedValue([]),
             countDocuments: jest.fn().mockResolvedValue(0),
+            aggregate: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+          },
+        },
+        {
+          provide: require('@nestjs/mongoose').getModelToken(
+            require('../academic-warning/schemas/student-warning.schema').AttendanceRecord.name,
+          ),
+          useValue: {
+            find: jest.fn().mockReturnThis(),
+            lean: jest.fn().mockReturnThis(),
+            exec: jest.fn().mockResolvedValue([]),
+            distinct: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+            aggregate: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
+            bulkWrite: jest.fn().mockResolvedValue({}),
           },
         },
       ],

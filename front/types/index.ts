@@ -45,6 +45,65 @@ export interface AttendanceRecord {
   lastUpdated: string;
 }
 
+export interface AttendanceSummary {
+  totalStudents: number;
+  normalCount: number;
+  warningCount: number;
+  prohibitedCount: number;
+  totalAbsences: number;
+}
+
+export type SessionAttendanceStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED';
+
+export interface ClassRosterStudent {
+  studentId: string;
+  fullName: string;
+  classId: string;
+  totalSessions: number;
+  attendedSessions: number;
+  absentSessions: number;
+  excusedAbsences: number;
+  absenceRate: number;
+  status: AttendanceStatus;
+  currentSessionStatus?: SessionAttendanceStatus;
+  currentSessionNote?: string;
+}
+
+export interface ClassRosterResponse {
+  classId: string;
+  sessions: string[];
+  suggestedSession: string;
+  summary: AttendanceSummary;
+  students: ClassRosterStudent[];
+}
+
+export interface StudentAttendanceDetail {
+  student: {
+    studentId: string;
+    fullName: string;
+    classId: string;
+    email: string;
+    major: string;
+  };
+  summary: {
+    totalSessions: number;
+    attendedSessions: number;
+    absentSessions: number;
+    excusedAbsences: number;
+    absenceRate: number;
+    status: AttendanceStatus;
+  };
+  sessions: Array<{
+    _id: string;
+    session: string;
+    status: SessionAttendanceStatus;
+    classId: string;
+    date: string;
+    note: string;
+    updatedAt: string;
+  }>;
+}
+
 export interface Student {
   id: string;
   studentId: string;

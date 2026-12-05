@@ -3,6 +3,10 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { WebhookModule } from '../webhook/webhook.module';
 import { AiModule } from '../ai/ai.module';
 import { Student, StudentSchema } from '../student/schemas/student.schema';
+import {
+  AttendanceRecord,
+  AttendanceRecordSchema,
+} from '../academic-warning/schemas/student-warning.schema';
 import { AttendanceController } from './attendance.controller';
 import { AttendanceService } from './attendance.service';
 
@@ -10,7 +14,10 @@ import { AttendanceService } from './attendance.service';
   imports: [
     WebhookModule,
     AiModule,
-    MongooseModule.forFeature([{ name: Student.name, schema: StudentSchema }]),
+    MongooseModule.forFeature([
+      { name: Student.name, schema: StudentSchema },
+      { name: AttendanceRecord.name, schema: AttendanceRecordSchema },
+    ]),
   ],
   controllers: [AttendanceController],
   providers: [AttendanceService],

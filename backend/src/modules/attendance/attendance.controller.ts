@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
 import { OfflineAttendanceSyncDto } from './dto/offline-attendance-sync.dto';
 
@@ -64,5 +64,35 @@ export class AttendanceController {
       sortBy,
       sortOrder,
     });
+  }
+
+  /**
+   * Endpoint: GET /attendance/class-roster?classId=...&session=...
+   * Danh sách sinh viên theo lớp để giảng viên điểm danh và xem số lượt vắng.
+   */
+  @Get('class-roster')
+  async getClassRoster(
+    @Query('classId') classId: string,
+    @Query('session') session?: string,
+  ) {
+    return await this.attendanceService.getClassRoster(classId, session);
+  }
+
+  /**
+   * Endpoint: POST /attendance/class-session
+   * Lưu kết quả điểm danh một buổi học theo lớp.
+   */
+  @Post('class-session')
+  async recordClassSession(@Body() body: unknown) {
+    return await this.attendanceService.recordClassSession(body);
+  }
+
+  /**
+   * Endpoint: GET /attendance/student/:studentId
+   * Lịch sử chi tiết các buổi có mặt / vắng của một sinh viên.
+   */
+  @Get('student/:studentId')
+  async getStudentAttendance(@Param('studentId') studentId: string) {
+    return await this.attendanceService.getStudentAttendance(studentId);
   }
 }

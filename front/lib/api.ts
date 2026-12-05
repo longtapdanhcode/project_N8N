@@ -8,6 +8,10 @@ import {
   MilestoneStatus,
   GradeEntry,
   TeacherReview,
+  AttendanceSummary,
+  ClassRosterResponse,
+  SessionAttendanceStatus,
+  StudentAttendanceDetail,
 } from '../types';
 import { BACKEND_URL, withPortalKey } from './backend';
 
@@ -108,7 +112,7 @@ export async function getAttendanceRecords(options: {
   pageSize?: number;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
-} = {}): Promise<PaginatedResult<AttendanceRecord>> {
+} = {}): Promise<PaginatedResult<AttendanceRecord> & { summary?: AttendanceSummary }> {
   try {
     const params = new URLSearchParams();
     if (options.page) params.set('page', String(options.page));
@@ -442,6 +446,74 @@ export async function deleteGrade(
   );
   if (!response.ok) {
     throw new Error(await readErrorMessage(response, 'Không xóa được bản ghi điểm.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Tải danh sách sinh viên của một lớp để điểm danh buổi học và xem số lượt vắng.
+ */
+export async function getClassAttendanceRoster(
+  classId: string,
+  session?: string,
+): Promise<ClassRosterResponse> {
+  const params = new URLSearchParams({ classId });
+  if (session?.trim()) params.set('session', session.trim());
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/attendance/class-roster?${params.toString()}`,
+    { cache: 'no-store' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không tải được danh sách điểm danh của lớp.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Lưu điểm danh một buổi học theo lớp (tự động cập nhật số lượt vắng & cảnh báo Điều 14).
+ */
+export async function saveClassAttendanceSession(payload: {
+  classId: string;
+  session: string;
+  date?: string;
+  entries: Array<{
+    studentId: string;
+    status: SessionAttendanceStatus;
+    note?: string;
+  }>;
+}): Promise<{
+  success: boolean;
+  classId: string;
+  session: string;
+  date: string;
+  savedCount: number;
+  presentCount: number;
+  absentCount: number;
+  excusedCount: number;
+}> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/attendance/class-session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không lưu được điểm danh buổi học.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Xem chi tiết lịch sử điểm danh (các buổi có mặt / vắng) của một sinh viên.
+ */
+export async function getStudentAttendanceDetail(
+  studentId: string,
+): Promise<StudentAttendanceDetail> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/attendance/student/${encodeURIComponent(studentId)}`,
+    { cache: 'no-store' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không tải được lịch sử điểm danh sinh viên.'));
   }
   return await response.json();
 }
