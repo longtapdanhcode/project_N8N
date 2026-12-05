@@ -94,9 +94,26 @@ export interface ClassRosterStudent {
 export interface ClassRosterResponse {
   classId: string;
   sessions: string[];
+  subjects?: string[];
   suggestedSession: string;
   summary: AttendanceSummary;
   students: ClassRosterStudent[];
+}
+
+export interface SubjectAttendanceSummary {
+  key?: string;
+  subject: string;
+  classId?: string;
+  totalSessions: number;
+  totalPeriods: number;
+  presentSessions: number;
+  presentPeriods: number;
+  absentSessions: number;
+  absentPeriods: number;
+  excusedSessions: number;
+  excusedPeriods: number;
+  absenceRate: number;
+  status: AttendanceStatus;
 }
 
 export interface StudentAttendanceDetail {
@@ -112,12 +129,20 @@ export interface StudentAttendanceDetail {
     attendedSessions: number;
     absentSessions: number;
     excusedAbsences: number;
+    totalPeriods?: number;
+    presentPeriods?: number;
+    absentPeriods?: number;
+    excusedPeriods?: number;
     absenceRate: number;
     status: AttendanceStatus;
   };
+  bySubject?: SubjectAttendanceSummary[];
   sessions: Array<{
     _id: string;
+    groupKey?: string;
     session: string;
+    subject?: string;
+    periods?: number;
     status: SessionAttendanceStatus;
     classId: string;
     date: string;

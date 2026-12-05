@@ -297,6 +297,62 @@ export const getAttendanceHistory = (studentId: string) =>
     ),
   );
 
+export interface StudentSubjectAttendance {
+  key?: string;
+  subject: string;
+  classId?: string;
+  totalSessions: number;
+  totalPeriods: number;
+  presentSessions: number;
+  presentPeriods: number;
+  absentSessions: number;
+  absentPeriods: number;
+  excusedSessions: number;
+  excusedPeriods: number;
+  absenceRate: number;
+  status: "NORMAL" | "WARNING" | "PROHIBITED";
+}
+
+export interface StudentAttendanceSession {
+  _id: string;
+  groupKey?: string;
+  session: string;
+  subject: string;
+  periods: number;
+  status: "PRESENT" | "ABSENT" | "EXCUSED";
+  classId: string;
+  date: string;
+  note: string;
+  updatedAt: string;
+}
+
+export interface StudentAttendanceReport {
+  student: {
+    studentId: string;
+    fullName: string;
+    classId: string;
+    email?: string;
+    major?: string;
+  };
+  summary: {
+    totalSessions: number;
+    attendedSessions: number;
+    absentSessions: number;
+    excusedAbsences: number;
+    totalPeriods: number;
+    presentPeriods: number;
+    absentPeriods: number;
+    excusedPeriods: number;
+    absenceRate: number;
+    status: "NORMAL" | "WARNING" | "PROHIBITED";
+  };
+  bySubject: StudentSubjectAttendance[];
+  sessions: StudentAttendanceSession[];
+}
+
+export const getMyAttendance = () =>
+  request<StudentAttendanceReport>(apiUrl("attendance/me"));
+
 export interface Milestone {
   _id: string;
   title: string;

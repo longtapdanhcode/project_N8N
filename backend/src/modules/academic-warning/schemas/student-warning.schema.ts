@@ -54,6 +54,12 @@ export class AttendanceRecord {
   class_name?: string;
 
   @Prop({ default: '' })
+  subject?: string;
+
+  @Prop({ type: Number, default: 2 })
+  periods?: number;
+
+  @Prop({ default: '' })
   date?: string;
 
   @Prop({ default: '' })

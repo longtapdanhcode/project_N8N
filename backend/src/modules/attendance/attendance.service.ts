@@ -13,7 +13,10 @@ import { Model } from 'mongoose';
 import { WebhookService } from '../webhook/webhook.service';
 import { SupabaseService } from '../ai/supabase.service';
 import { Student } from '../student/schemas/student.schema';
-import { AttendanceRecord as AttendanceDoc } from '../academic-warning/schemas/student-warning.schema';
+import {
+  AttendanceRecord as AttendanceDoc,
+  GradeRecord,
+} from '../academic-warning/schemas/student-warning.schema';
 import { OfflineAttendanceSyncDto } from './dto/offline-attendance-sync.dto';
 
 const ALLOWED_SESSION_STATUSES = ['PRESENT', 'ABSENT', 'EXCUSED'] as const;
@@ -53,6 +56,9 @@ export class AttendanceService {
     @Optional()
     @InjectModel(AttendanceDoc.name)
     private readonly attendanceModel?: Model<AttendanceDoc>,
+    @Optional()
+    @InjectModel(GradeRecord.name)
+    private readonly gradeModel?: Model<GradeRecord>,
   ) {}
 
   /**
@@ -326,12 +332,17 @@ export class AttendanceService {
    * Endpoint: GET /attendance/class-roster?classId=...&session=...
    * Returns all students in a class with their current absence counts and optional existing session statuses.
    */
-  async getClassRoster(classIdRaw: string, sessionRaw?: string) {
+  async getClassRoster(
+    classIdRaw: string,
+    sessionRaw?: string,
+    subjectRaw?: string,
+  ) {
     const classId = typeof classIdRaw === 'string' ? classIdRaw.trim() : '';
     if (!classId) {
       throw new BadRequestException('Vui lòng chọn lớp để tải danh sách điểm danh.');
     }
 
+    const subject = typeof subjectRaw === 'string' ? subjectRaw.trim() : '';
     const students = await this.studentModel
       .find({ class_name: classId })
       .sort({ _id: 1 })
@@ -339,23 +350,35 @@ export class AttendanceService {
       .exec();
 
     const studentIds = students.map((s) => String(s._id));
-    const [excusedMap, existingSessionsRaw, sessionEntries] = await Promise.all([
-      this.getExcusedCountsMap(studentIds),
-      this.attendanceModel && studentIds.length
-        ? this.attendanceModel
-            .distinct('session', { student_id: { $in: studentIds } })
-            .exec()
-        : Promise.resolve([]),
-      this.attendanceModel && studentIds.length && sessionRaw?.trim()
-        ? this.attendanceModel
-            .find({
-              student_id: { $in: studentIds },
-              session: sessionRaw.trim(),
-            })
-            .lean()
-            .exec()
-        : Promise.resolve([]),
-    ]);
+    const sessionFilter: Record<string, any> = {
+      student_id: { $in: studentIds },
+      session: sessionRaw?.trim(),
+    };
+    if (subject) {
+      sessionFilter.subject = subject;
+    }
+
+    const [excusedMap, existingSessionsRaw, existingSubjectsRaw, sessionEntries] =
+      await Promise.all([
+        this.getExcusedCountsMap(studentIds),
+        this.attendanceModel && studentIds.length
+          ? this.attendanceModel
+              .distinct('session', { student_id: { $in: studentIds } })
+              .exec()
+          : Promise.resolve([]),
+        this.attendanceModel && studentIds.length
+          ? this.attendanceModel
+              .distinct('subject', { student_id: { $in: studentIds } })
+              .exec()
+          : Promise.resolve([]),
+        this.attendanceModel && studentIds.length && sessionRaw?.trim()
+          ? this.attendanceModel.find(sessionFilter).lean().exec()
+          : Promise.resolve([]),
+      ]);
+
+    const subjects = (existingSubjectsRaw as unknown[])
+      .filter((x): x is string => typeof x === 'string' && !!x.trim())
+      .sort((a, b) => a.localeCompare(b, 'vi'));
 
     const sessions = sortSessionNames(
       (existingSessionsRaw as unknown[]).filter(
@@ -414,6 +437,7 @@ export class AttendanceService {
     return {
       classId,
       sessions,
+      subjects,
       suggestedSession,
       summary: {
         totalStudents: roster.length,
@@ -439,6 +463,13 @@ export class AttendanceService {
       typeof body?.classId === 'string' ? body.classId.trim() : '';
     const session =
       typeof body?.session === 'string' ? body.session.trim() : '';
+    const subject =
+      typeof body?.subject === 'string' ? body.subject.trim().slice(0, 150) : '';
+    const rawPeriods = Number(body?.periods);
+    const periods =
+      Number.isFinite(rawPeriods) && rawPeriods >= 1 && rawPeriods <= 10
+        ? Math.round(rawPeriods)
+        : 2;
     const date =
       typeof body?.date === 'string' && body.date.trim()
         ? body.date.trim().slice(0, 30)
@@ -499,14 +530,22 @@ export class AttendanceService {
       );
     }
 
-    // Upsert từng sinh viên theo (student_id, session) để điểm danh lại cùng buổi sẽ cập nhật gọn.
+    // Upsert từng sinh viên theo (student_id, session, subject) để điểm danh theo môn không ghi đè môn khác.
     const bulkOps = normalized.map((entry) => ({
       updateOne: {
-        filter: { student_id: entry.studentId, session },
+        filter: subject
+          ? { student_id: entry.studentId, session, subject }
+          : {
+              student_id: entry.studentId,
+              session,
+              $or: [{ subject: '' }, { subject: { $exists: false } }],
+            },
         update: {
           $set: {
             student_id: entry.studentId,
             session,
+            subject,
+            periods,
             status: entry.status,
             class_name: classId,
             date,
@@ -571,6 +610,8 @@ export class AttendanceService {
       success: true,
       classId,
       session,
+      subject,
+      periods,
       date,
       savedCount: normalized.length,
       presentCount,
@@ -591,26 +632,105 @@ export class AttendanceService {
       throw new NotFoundException(`Không tìm thấy sinh viên "${studentId}".`);
     }
 
-    const rawSessions = this.attendanceModel
-      ? await this.attendanceModel
-          .find({ student_id: studentId })
-          .lean()
-          .exec()
-      : [];
+    const [rawSessions, gradeSubjectsRaw, enrolledSections] = await Promise.all([
+      this.attendanceModel
+        ? this.attendanceModel.find({ student_id: studentId }).lean().exec()
+        : Promise.resolve([]),
+      this.gradeModel
+        ? this.gradeModel
+            .distinct('subject', { student_id: studentId })
+            .exec()
+            .catch(() => [])
+        : Promise.resolve([]),
+      this.getEnrolledSectionsForStudent(studentId),
+    ]);
 
     const excusedCount = rawSessions.filter(
       (r: any) => r.status === 'EXCUSED',
     ).length;
     const summary = this.mapStudentAttendanceRow(student, excusedCount);
 
+    const subjectBuckets = new Map<
+      string,
+      {
+        key: string;
+        subject: string;
+        classId: string;
+        totalSessions: number;
+        totalPeriods: number;
+        presentSessions: number;
+        presentPeriods: number;
+        absentSessions: number;
+        absentPeriods: number;
+        excusedSessions: number;
+        excusedPeriods: number;
+      }
+    >();
+
+    let totalPeriods = 0;
+    let presentPeriods = 0;
+    let absentPeriods = 0;
+    let excusedPeriods = 0;
+
     const sessions = rawSessions
       .map((r: any) => {
         const ts = r.updatedAt || r.createdAt || r.created_at;
+        const classId = String(r.class_name || student.class_name || '').trim();
+        const subjectLabel =
+          typeof r.subject === 'string' && r.subject.trim()
+            ? r.subject.trim()
+            : classId
+              ? `Lớp ${classId}`
+              : 'Lớp học phần';
+        const groupKey = `${subjectLabel}::${classId}`;
+        const rawP = Number(r.periods);
+        const periods =
+          Number.isFinite(rawP) && rawP > 0 ? Math.round(rawP) : 2;
+        const status = String(r.status || 'PRESENT') as SessionStatus;
+
+        totalPeriods += periods;
+        if (status === 'ABSENT') absentPeriods += periods;
+        else if (status === 'EXCUSED') excusedPeriods += periods;
+        else presentPeriods += periods;
+
+        let bucket = subjectBuckets.get(groupKey);
+        if (!bucket) {
+          bucket = {
+            key: groupKey,
+            subject: subjectLabel,
+            classId,
+            totalSessions: 0,
+            totalPeriods: 0,
+            presentSessions: 0,
+            presentPeriods: 0,
+            absentSessions: 0,
+            absentPeriods: 0,
+            excusedSessions: 0,
+            excusedPeriods: 0,
+          };
+          subjectBuckets.set(groupKey, bucket);
+        }
+        bucket.totalSessions += 1;
+        bucket.totalPeriods += periods;
+        if (status === 'ABSENT') {
+          bucket.absentSessions += 1;
+          bucket.absentPeriods += periods;
+        } else if (status === 'EXCUSED') {
+          bucket.excusedSessions += 1;
+          bucket.excusedPeriods += periods;
+        } else {
+          bucket.presentSessions += 1;
+          bucket.presentPeriods += periods;
+        }
+
         return {
           _id: String(r._id),
+          groupKey,
           session: String(r.session || ''),
-          status: String(r.status || 'PRESENT') as SessionStatus,
-          classId: String(r.class_name || student.class_name || ''),
+          subject: subjectLabel,
+          periods,
+          status,
+          classId,
           date: typeof r.date === 'string' ? r.date : '',
           note: typeof r.note === 'string' ? r.note : '',
           updatedAt:
@@ -620,8 +740,80 @@ export class AttendanceService {
       .sort((a, b) => {
         const na = a.session.match(/Buổi\s*(\d+)/i);
         const nb = b.session.match(/Buổi\s*(\d+)/i);
-        if (na && nb) return Number(nb[1]) - Number(na[1]);
-        return b.updatedAt.localeCompare(a.updatedAt);
+        if (na && nb && na[1] !== nb[1]) return Number(na[1]) - Number(nb[1]);
+        return a.updatedAt.localeCompare(b.updatedAt);
+      });
+
+    // Bổ sung tất cả các môn học sinh viên đang đăng ký (Supabase) hoặc đang học (MongoDB grades)
+    // kể cả khi giảng viên chưa điểm danh buổi nào, để sinh viên xem đủ mọi môn.
+    const existingSubjectLower = new Set(
+      Array.from(subjectBuckets.values()).map((b) =>
+        b.subject.trim().toLowerCase(),
+      ),
+    );
+    const defaultClassId = String(student.class_name || '').trim();
+
+    for (const sec of enrolledSections) {
+      const name = sec.courseName.trim();
+      if (!name || existingSubjectLower.has(name.toLowerCase())) continue;
+      existingSubjectLower.add(name.toLowerCase());
+      const cid = sec.sectionId || defaultClassId;
+      const key = `${name}::${cid}`;
+      subjectBuckets.set(key, {
+        key,
+        subject: name,
+        classId: cid,
+        totalSessions: 0,
+        totalPeriods: 0,
+        presentSessions: 0,
+        presentPeriods: 0,
+        absentSessions: 0,
+        absentPeriods: 0,
+        excusedSessions: 0,
+        excusedPeriods: 0,
+      });
+    }
+
+    for (const rawSubj of gradeSubjectsRaw as unknown[]) {
+      const name = typeof rawSubj === 'string' ? rawSubj.trim() : '';
+      if (!name || existingSubjectLower.has(name.toLowerCase())) continue;
+      existingSubjectLower.add(name.toLowerCase());
+      const key = `${name}::${defaultClassId}`;
+      subjectBuckets.set(key, {
+        key,
+        subject: name,
+        classId: defaultClassId,
+        totalSessions: 0,
+        totalPeriods: 0,
+        presentSessions: 0,
+        presentPeriods: 0,
+        absentSessions: 0,
+        absentPeriods: 0,
+        excusedSessions: 0,
+        excusedPeriods: 0,
+      });
+    }
+
+    const bySubject = Array.from(subjectBuckets.values())
+      .map((b) => {
+        const absenceRate =
+          b.totalPeriods > 0
+            ? Number((b.absentPeriods / b.totalPeriods).toFixed(4))
+            : 0;
+        return {
+          ...b,
+          absenceRate,
+          status: computeAttendanceStatus(absenceRate),
+        };
+      })
+      .sort((a, b) => {
+        if (b.absentPeriods !== a.absentPeriods) {
+          return b.absentPeriods - a.absentPeriods;
+        }
+        if (b.totalSessions !== a.totalSessions) {
+          return b.totalSessions - a.totalSessions;
+        }
+        return a.subject.localeCompare(b.subject, 'vi');
       });
 
     return {
@@ -637,10 +829,60 @@ export class AttendanceService {
         attendedSessions: summary.attendedSessions,
         absentSessions: summary.absentSessions,
         excusedAbsences: summary.excusedAbsences,
+        totalPeriods,
+        presentPeriods,
+        absentPeriods,
+        excusedPeriods,
         absenceRate: summary.absenceRate,
         status: summary.status,
       },
+      bySubject,
       sessions,
     };
+  }
+
+  private async getEnrolledSectionsForStudent(
+    studentId: string,
+  ): Promise<Array<{ sectionId: string; courseName: string }>> {
+    try {
+      const client = this.supabaseService?.getClient?.();
+      if (!client) return [];
+      const inactive = new Set(['DROPPED', 'WITHDRAWN', 'CANCELLED']);
+      const enrollments = await client
+        .from('enrollments')
+        .select('class_section_id, status')
+        .eq('student_id', studentId);
+      if (enrollments?.error || !Array.isArray(enrollments?.data)) return [];
+
+      const sectionIds = [
+        ...new Set(
+          enrollments.data
+            .filter(
+              (e: any) => !inactive.has(String(e.status ?? '').toUpperCase()),
+            )
+            .map((e: any) => String(e.class_section_id || '').trim())
+            .filter(Boolean),
+        ),
+      ];
+      if (sectionIds.length === 0) return [];
+
+      const sections = await client
+        .from('class_sections')
+        .select('id, course_name')
+        .in('id', sectionIds);
+      if (sections?.error || !Array.isArray(sections?.data)) return [];
+
+      return sections.data
+        .map((s: any) => ({
+          sectionId: String(s.id || '').trim(),
+          courseName: String(s.course_name || '').trim(),
+        }))
+        .filter((s) => Boolean(s.courseName));
+    } catch (err: any) {
+      this.logger.warn(
+        `Không lấy được danh sách học phần đã đăng ký cho ${studentId}: ${err?.message || err}`,
+      );
+      return [];
+    }
   }
 }
