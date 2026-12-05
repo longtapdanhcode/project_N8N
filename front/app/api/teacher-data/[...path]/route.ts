@@ -9,7 +9,8 @@ const allowedRead = [
   /^students\/(classes|top-violators|kpis)$/,
   /^students\/[^/]+$/,
   /^dashboard\/kpis$/,
-  /^attendance\/(records|history)$/,
+  /^attendance\/(records|history|class-roster)$/,
+  /^attendance\/student\/[^/]+$/,
   /^theses$/,
   /^courses$/,
   /^class-sections$/,
@@ -22,6 +23,7 @@ const allowedWrite: Record<string, RegExp[]> = {
     /^documents\/ingest-(text|file)$/,
     /^academic-warning\/scan$/,
     /^grades$/,
+    /^attendance\/class-session$/,
   ],
   PATCH: [
     /^theses\/[^/]+\/milestones\/[^/]+$/,

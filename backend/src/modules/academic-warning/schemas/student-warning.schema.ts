@@ -49,5 +49,14 @@ export class AttendanceRecord {
 
   @Prop({ required: true })
   status: string;
+
+  @Prop({ default: '' })
+  class_name?: string;
+
+  @Prop({ default: '' })
+  date?: string;
+
+  @Prop({ default: '' })
+  note?: string;
 }
 export const AttendanceRecordSchema = SchemaFactory.createForClass(AttendanceRecord);
