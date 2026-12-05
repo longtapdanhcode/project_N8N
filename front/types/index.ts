@@ -108,6 +108,13 @@ export interface SubmissionFeedback {
   suggestions: string[];
 }
 
+export interface TeacherReview {
+  score: number;
+  comment?: string;
+  reviewerName?: string;
+  reviewedAt: string;
+}
+
 export interface Submission {
   _id: string;
   submissionId?: string;
@@ -120,6 +127,23 @@ export interface Submission {
   status: 'QUEUED' | 'PENDING' | 'COMPLETED' | 'FAILED' | 'QUEUE_FAILED';
   model?: string;
   feedback?: SubmissionFeedback;
+  teacherReview?: TeacherReview;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface GradeEntry {
+  _id: string;
+  studentId: string;
+  studentName: string;
+  classId: string;
+  major: string;
+  studentGpa: number | null;
+  subject: string;
+  score: number;
+  credits: number;
+  letterGrade: string;
+  gpa4: number;
+  passed: boolean;
   updatedAt: string;
 }

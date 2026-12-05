@@ -1,4 +1,4 @@
-import { Student, AttendanceRecord, Thesis, Submission } from '@/types';
+import { Student, AttendanceRecord, Thesis, Submission, GradeEntry } from '@/types';
 import { NO_MODEL, submissionStatus } from './submission-status';
 
 /**
@@ -163,6 +163,8 @@ export function exportSubmissionsToCSV(submissions: Submission[]) {
     'Tiêu đề bài nộp',
     'Trạng thái AI',
     'Điểm AI',
+    'Điểm GV chốt',
+    'Nhận xét GV',
     'Model AI',
     'Thời gian nộp',
   ];
@@ -175,6 +177,8 @@ export function exportSubmissionsToCSV(submissions: Submission[]) {
     escapeCSV(s.assignmentTitle),
     escapeCSV(submissionStatus(s.status).label),
     escapeCSV(s.feedback?.score !== undefined ? `${s.feedback.score}/10` : 'Chưa có'),
+    escapeCSV(s.teacherReview ? `${s.teacherReview.score}/10` : 'Chưa chốt'),
+    escapeCSV(s.teacherReview?.comment || ''),
     escapeCSV(s.model || NO_MODEL),
     escapeCSV(new Date(s.createdAt).toLocaleString('vi-VN')),
   ]);
@@ -182,4 +186,39 @@ export function exportSubmissionsToCSV(submissions: Submission[]) {
   const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
   const now = new Date().toISOString().split('T')[0];
   downloadCSV(csv, `VKU_Danh_sach_bai_nop_${now}.csv`);
+}
+
+/**
+ * Export course grades list to CSV
+ */
+export function exportGradesToCSV(grades: GradeEntry[]) {
+  const headers = [
+    'Mã SV',
+    'Họ tên sinh viên',
+    'Lớp',
+    'Môn học',
+    'Số tín chỉ',
+    'Điểm hệ 10',
+    'Điểm chữ',
+    'Điểm hệ 4',
+    'Kết quả',
+    'GPA sinh viên',
+  ];
+
+  const rows = grades.map((g) => [
+    escapeCSV(g.studentId),
+    escapeCSV(g.studentName),
+    escapeCSV(g.classId),
+    escapeCSV(g.subject),
+    escapeCSV(g.credits),
+    escapeCSV(g.score.toFixed(1)),
+    escapeCSV(g.letterGrade),
+    escapeCSV(g.gpa4.toFixed(1)),
+    escapeCSV(g.passed ? 'Đạt' : 'Không đạt'),
+    escapeCSV(g.studentGpa !== null ? g.studentGpa.toFixed(2) : ''),
+  ]);
+
+  const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+  const now = new Date().toISOString().split('T')[0];
+  downloadCSV(csv, `VKU_Bang_diem_mon_hoc_${now}.csv`);
 }

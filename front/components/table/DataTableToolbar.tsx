@@ -8,20 +8,26 @@ interface DataTableToolbarProps {
   searchPlaceholder?: string;
   classList?: string[];
   showClassFilter?: boolean;
+  subjectList?: string[];
+  showSubjectFilter?: boolean;
   statusOptions?: { label: string; value: string }[];
   showStatusFilter?: boolean;
   onExport?: () => void;
   exportLabel?: string;
+  extraActions?: React.ReactNode;
 }
 
 export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
   searchPlaceholder = 'Tìm kiếm...',
   classList = [],
   showClassFilter = true,
+  subjectList = [],
+  showSubjectFilter = false,
   statusOptions = [],
   showStatusFilter = false,
   onExport,
   exportLabel = 'Xuất CSV',
+  extraActions,
 }) => {
   const router = useRouter();
   const pathname = usePathname();
@@ -30,6 +36,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
 
   const currentSearch = searchParams.get('search') || '';
   const currentClass = searchParams.get('classId') || '';
+  const currentSubject = searchParams.get('subject') || '';
   const currentStatus = searchParams.get('status') || '';
 
   const [searchValue, setSearchValue] = useState(currentSearch);
@@ -78,6 +85,20 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
     });
   };
 
+  const handleSubjectChange = (val: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (val) {
+      params.set('subject', val);
+    } else {
+      params.delete('subject');
+    }
+    params.set('page', '1');
+
+    startTransition(() => {
+      router.push(`${pathname}?${params.toString()}`);
+    });
+  };
+
   const handleStatusChange = (val: string) => {
     const params = new URLSearchParams(searchParams.toString());
     if (val) {
@@ -99,7 +120,9 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
     });
   };
 
-  const hasActiveFilters = Boolean(currentSearch || currentClass || currentStatus);
+  const hasActiveFilters = Boolean(
+    currentSearch || currentClass || currentSubject || currentStatus,
+  );
 
   return (
     <div className="flex flex-col sm:flex-row gap-3 items-center justify-between p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg mb-4 text-xs">
@@ -147,6 +170,22 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           </select>
         )}
 
+        {showSubjectFilter && subjectList.length > 0 && (
+          <select
+            value={currentSubject}
+            onChange={(e) => handleSubjectChange(e.target.value)}
+            aria-label="Lọc theo môn học"
+            className="max-w-56 bg-[var(--bg)] text-[var(--text)] text-xs border border-[var(--border)] rounded-md px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+          >
+            <option value="">Tất cả môn học</option>
+            {subjectList.map((subj) => (
+              <option key={subj} value={subj}>
+                {subj}
+              </option>
+            ))}
+          </select>
+        )}
+
         {showStatusFilter && statusOptions.length > 0 && (
           <select
             value={currentStatus}
@@ -171,6 +210,8 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
             <span>Xóa lọc</span>
           </button>
         )}
+
+        {extraActions}
 
         {onExport && (
           <button

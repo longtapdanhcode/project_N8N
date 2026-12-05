@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -39,6 +40,12 @@ export class SubmissionController {
     @Headers('x-submission-token') token: string,
   ) {
     return this.service.result(id, token);
+  }
+
+  /** Giảng viên chốt/sửa điểm bài nộp; cổng frontend chỉ mở route này cho phiên giảng viên. */
+  @Patch(':id/review')
+  review(@Param('id') id: string, @Body() body: unknown) {
+    return this.service.reviewSubmission(id, body);
   }
 }
 

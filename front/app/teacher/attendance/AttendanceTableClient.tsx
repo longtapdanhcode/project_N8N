@@ -198,7 +198,11 @@ export const AttendanceTableClient: React.FC<AttendanceTableClientProps> = ({
         onRowClick={handleSelectRecord}
       />
 
-      <StudentDetailModal student={selectedStudent} onClose={() => setSelectedStudent(null)} />
+      <StudentDetailModal
+        student={selectedStudent}
+        onClose={() => setSelectedStudent(null)}
+        showGradesLink={false}
+      />
     </>
   );
 };

@@ -15,6 +15,12 @@ export interface Submission {
     weaknesses: string[];
     suggestions: string[];
   };
+  teacherReview?: {
+    score: number;
+    comment?: string;
+    reviewerName?: string;
+    reviewedAt: Date;
+  };
   model?: string;
   notification?: { status: string; score: number; summary: string };
 }
@@ -38,6 +44,12 @@ export const SubmissionSchema = new Schema<Submission>(
       strengths: [String],
       weaknesses: [String],
       suggestions: [String],
+    },
+    teacherReview: {
+      score: Number,
+      comment: String,
+      reviewerName: String,
+      reviewedAt: Date,
     },
     model: String,
     notification: { status: String, score: Number, summary: String },
