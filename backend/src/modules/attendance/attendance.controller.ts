@@ -74,8 +74,9 @@ export class AttendanceController {
   async getClassRoster(
     @Query('classId') classId: string,
     @Query('session') session?: string,
+    @Query('subject') subject?: string,
   ) {
-    return await this.attendanceService.getClassRoster(classId, session);
+    return await this.attendanceService.getClassRoster(classId, session, subject);
   }
 
   /**

@@ -348,8 +348,10 @@ export const AttendanceTableClient: React.FC<AttendanceTableClientProps> = ({
         onClose={() => setRollCallOpen(false)}
         onSaved={(res) => {
           setRollCallOpen(false);
+          const subjectNote = res.subject ? ` — ${res.subject}` : "";
+          const periodNote = res.periods ? ` (${res.periods} tiết)` : "";
           showToast(
-            `Đã lưu điểm danh ${res.session} lớp ${res.classId}: ${res.presentCount} có mặt, ${res.absentCount} vắng, ${res.excusedCount} có phép.`,
+            `Đã lưu điểm danh ${res.session}${subjectNote}${periodNote} lớp ${res.classId}: ${res.presentCount} có mặt, ${res.absentCount} vắng, ${res.excusedCount} có phép.`,
           );
           // Nếu đang lọc tất cả lớp hoặc lớp khác, chuyển thẳng sang lớp vừa điểm danh để thấy số lượt vắng cập nhật ngay
           if (selectedClassId !== res.classId) {

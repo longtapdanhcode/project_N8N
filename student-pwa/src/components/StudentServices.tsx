@@ -10,7 +10,7 @@ import {
   getMySubmissions,
   submitAssignmentFile,
   getSubmission,
-  getAttendanceHistory,
+  getMyAttendance,
   getTheses,
   updateStudentThesisDetails,
   uploadStudentThesisFile,
@@ -20,12 +20,10 @@ import {
   type ClassSection,
   type Profile,
   type SubmissionReceipt,
-  type AttendanceRecord,
+  type StudentAttendanceReport,
   type StudentThesis,
 } from "../lib/api";
 import { db } from "../lib/db";
-import { queueClassAttendance } from "../lib/syncQueue";
-import { scheduleSync } from "../lib/sync";
 import { ArrowLeft, Bell, BellOff, MessageSquarePlus } from "lucide-react";
 import {
   disablePush,
@@ -886,49 +884,128 @@ export function Assignments({ profile }: { profile: Profile }) {
   );
 }
 
+const ATTENDANCE_STATUS_INFO = {
+  PROHIBITED: {
+    label: "Cấm thi (> 20%)",
+    color: "var(--danger)",
+    border: "var(--danger)",
+    bg: "#2A151B",
+  },
+  WARNING: {
+    label: "Cảnh báo (≥ 15%)",
+    color: "var(--warning)",
+    border: "var(--warning-border)",
+    bg: "var(--warning-soft)",
+  },
+  NORMAL: {
+    label: "Đủ điều kiện",
+    color: "var(--primary)",
+    border: "var(--border)",
+    bg: "var(--bg)",
+  },
+} as const;
+
+type SessionStatusFilter = "ALL" | "ABSENT" | "EXCUSED" | "PRESENT";
+
+const VI_WEEKDAYS = [
+  "Chủ nhật",
+  "Thứ Hai",
+  "Thứ Ba",
+  "Thứ Tư",
+  "Thứ Năm",
+  "Thứ Sáu",
+  "Thứ Bảy",
+];
+
+function getIsoWeekNumber(date: Date): number {
+  const d = new Date(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()),
+  );
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+function formatSessionDayWeek(dateStr?: string, fallbackIso?: string): string {
+  const raw = (dateStr || "").trim() || (fallbackIso || "").trim();
+  if (!raw) return "";
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? new Date(`${raw}T00:00:00`)
+    : new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  const weekday = VI_WEEKDAYS[parsed.getDay()];
+  const week = getIsoWeekNumber(parsed);
+  const dateLabel = parsed.toLocaleDateString("vi-VN");
+  return `${weekday} · Tuần ${week} · ${dateLabel}`;
+}
+
 export function Attendance({ profile }: { profile: Profile }) {
-  const sections = useLiveQuery(() => db.sections.toArray());
-  const queued = useLiveQuery(() => db.syncQueue.toArray());
-  const lessons = useLiveQuery(
-    () =>
-      db.timetable.filter((l) => l.studentId === profile.studentId).toArray(),
-    [profile.studentId],
-  );
-  const [sectionId, setSectionId] = useState("");
-  const [date, setDate] = useState(() =>
-    new Date().toLocaleDateString("en-CA"),
-  );
-  const [history, setHistory] = useState<AttendanceRecord[]>([]);
+  const [report, setReport] = useState<StudentAttendanceReport | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<SessionStatusFilter>("ALL");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+
   const load = async () => {
     setBusy(true);
     setError("");
     try {
-      const results = await Promise.allSettled([
-        getSections().then((s) =>
-          db.transaction("rw", db.sections, async () => {
-            await db.sections.clear();
-            await db.sections.bulkPut(s);
-          }),
-        ),
-        getAttendanceHistory(profile.studentId).then((h) => setHistory(h.data)),
-      ]);
-      const failed = results.find((r) => r.status === "rejected");
-      if (failed?.status === "rejected") throw failed.reason;
+      const data = await getMyAttendance();
+      setReport(data);
     } catch (e) {
       setError(message(e));
     } finally {
       setBusy(false);
     }
   };
+
   useEffect(() => {
     void load();
   }, [profile.studentId]);
+
+  const bySubject = report?.bySubject ?? [];
+  const sessions = report?.sessions ?? [];
+  const getKey = (item: { key?: string; subject: string; classId?: string }) =>
+    item.key || `${item.subject}::${item.classId || ""}`;
+
+  const selectedClass =
+    bySubject.find((item) => getKey(item) === selectedKey) || null;
+
+  const classSessions = selectedClass
+    ? sessions.filter(
+        (s) =>
+          (s.groupKey || `${s.subject}::${s.classId || ""}`) ===
+          getKey(selectedClass),
+      )
+    : [];
+
+  const visibleSessions =
+    statusFilter === "ALL"
+      ? classSessions
+      : classSessions.filter((s) => s.status === statusFilter);
+
+  const openClass = (key: string) => {
+    setSelectedKey(key);
+    setStatusFilter("ALL");
+  };
+
   return (
     <section>
       <div className="section-heading">
-        <h2>Điểm danh</h2>
+        {selectedClass ? (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => openClass("")}
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+          >
+            <ArrowLeft size={15} />
+            Danh sách môn học ({bySubject.length})
+          </button>
+        ) : (
+          <h2>Điểm danh</h2>
+        )}
         <button
           className="secondary"
           disabled={busy}
@@ -937,121 +1014,275 @@ export function Attendance({ profile }: { profile: Profile }) {
           Tải lại
         </button>
       </div>
-      <p className="help">
-        Chọn đúng lớp và ngày học. Khi mất mạng, phiếu điểm danh được giữ trên
-        thiết bị đến khi máy chủ xác nhận.
-      </p>
-      <ErrorNotice error={error} />
-      {!sections ? (
-        <Loading />
-      ) : (
-        <form
-          className="service-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError("");
-            setBusy(true);
-            try {
-              const s = sections.find((s) => s.id === sectionId);
-              if (!s || !profile.studentId)
-                throw new Error("Chọn lớp và điền MSSV trước khi điểm danh.");
-              let deviceId = localStorage.getItem("vku-device-id");
-              if (!deviceId) {
-                deviceId = crypto.randomUUID();
-                localStorage.setItem("vku-device-id", deviceId);
-              }
 
-              await queueClassAttendance(profile.studentId, s, date, deviceId);
-              scheduleSync();
-            } catch (e) {
-              setError(message(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <label className="field">
-            Lớp học phần
-            <select
-              required
-              value={sectionId}
-              onChange={(e) => setSectionId(e.target.value)}
-            >
-              <option value="">Chọn lớp</option>
-              {sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.id} · {s.course_name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!sections.length && (
-            <p className="help">
-              Chưa có danh sách lớp. Kết nối mạng và bấm Tải lại.
-            </p>
-          )}
-          <label className="field">
-            Ngày học
-            <input
-              required
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
-          <button className="primary" disabled={busy || !sectionId}>
-            Xác nhận có mặt
-          </button>
-        </form>
+      {!selectedClass && (
+        <p className="help">
+          Chỉ giảng viên thực hiện điểm danh trên lớp. Chọn từng môn học bên dưới
+          để xem chi tiết buổi có mặt, buổi vắng không phép và buổi vắng có phép.
+        </p>
       )}
-      <h3>Phiếu trên thiết bị</h3>
-      {!lessons ? (
+      <ErrorNotice error={error} />
+
+      {busy && !report ? (
         <Loading />
-      ) : !lessons.length ? (
-        <div className="empty">Chưa có phiếu điểm danh.</div>
-      ) : (
+      ) : !report || bySubject.length === 0 ? (
+        <div className="empty">Chưa có môn học nào trong danh sách điểm danh.</div>
+      ) : !selectedClass ? (
         <div className="list">
-          {lessons.map((l) => (
-            <div className="grade-row" key={l.id}>
-              <div>
-                {l.course}
-                <small>
-                  {l.code} · {l.date}
-                </small>
+          {bySubject.map((sub) => {
+            const meta =
+              ATTENDANCE_STATUS_INFO[sub.status] ??
+              ATTENDANCE_STATUS_INFO.NORMAL;
+            const itemKey = getKey(sub);
+            const showClassTag =
+              sub.classId &&
+              !sub.subject.toLowerCase().includes(sub.classId.toLowerCase());
+            return (
+              <article
+                key={itemKey}
+                className="response"
+                onClick={() => openClass(itemKey)}
+                style={{ cursor: "pointer" }}
+              >
+                <div className="section-heading">
+                  <div>
+                    <h3 style={{ margin: 0 }}>
+                      {sub.subject}
+                      {showClassTag ? (
+                        <span
+                          className="help"
+                          style={{ marginLeft: "8px", fontWeight: 400 }}
+                        >
+                          · {sub.classId}
+                        </span>
+                      ) : null}
+                    </h3>
+                    <p
+                      className="help"
+                      style={{
+                        marginTop: "6px",
+                        marginBottom: 0,
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      Vắng:{" "}
+                      <b
+                        style={{
+                          color:
+                            sub.absentPeriods > 0 ? meta.color : "var(--text)",
+                        }}
+                      >
+                        {sub.absentPeriods} tiết ({sub.absentSessions} buổi)
+                      </b>
+                      {sub.excusedSessions > 0
+                        ? ` · Vắng phép: ${sub.excusedPeriods} tiết (${sub.excusedSessions} buổi)`
+                        : ""}
+                    </p>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <span
+                      style={{
+                        padding: "4px 10px",
+                        borderRadius: "6px",
+                        fontSize: "12px",
+                        fontWeight: 500,
+                        border: `1px solid ${meta.border}`,
+                        background: meta.bg,
+                        color: meta.color,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {meta.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openClass(itemKey);
+                      }}
+                    >
+                      Xem chi tiết
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        (() => {
+          const meta =
+            ATTENDANCE_STATUS_INFO[selectedClass.status] ??
+            ATTENDANCE_STATUS_INFO.NORMAL;
+          const showClassTag =
+            selectedClass.classId &&
+            !selectedClass.subject
+              .toLowerCase()
+              .includes(selectedClass.classId.toLowerCase());
+          return (
+            <>
+              <article className="response">
+                <div className="section-heading">
+                  <div>
+                    <h3 style={{ margin: 0 }}>
+                      {selectedClass.subject}
+                      {showClassTag ? (
+                        <span
+                          className="help"
+                          style={{ marginLeft: "8px", fontWeight: 400 }}
+                        >
+                          · {selectedClass.classId}
+                        </span>
+                      ) : null}
+                    </h3>
+                    <p
+                      className="help"
+                      style={{
+                        marginTop: "6px",
+                        marginBottom: 0,
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                    >
+                      Vắng:{" "}
+                      <b
+                        style={{
+                          color:
+                            selectedClass.absentPeriods > 0
+                              ? meta.color
+                              : "var(--text)",
+                        }}
+                      >
+                        {selectedClass.absentPeriods} tiết (
+                        {selectedClass.absentSessions} buổi)
+                      </b>
+                      {selectedClass.excusedSessions > 0
+                        ? ` · Vắng phép: ${selectedClass.excusedPeriods} tiết (${selectedClass.excusedSessions} buổi)`
+                        : ""}
+                    </p>
+                  </div>
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "6px",
+                      fontSize: "12px",
+                      fontWeight: 500,
+                      border: `1px solid ${meta.border}`,
+                      background: meta.bg,
+                      color: meta.color,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {meta.label}
+                  </span>
+                </div>
+              </article>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "10px",
+                  marginTop: "16px",
+                  marginBottom: "10px",
+                }}
+              >
+                <h3 style={{ margin: 0 }}>
+                  Chi tiết các buổi học ({visibleSessions.length}/
+                  {classSessions.length})
+                </h3>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {(
+                    [
+                      ["ALL", `Tất cả (${classSessions.length})`],
+                      ["ABSENT", `Vắng (${selectedClass.absentSessions})`],
+                      ["EXCUSED", `Vắng phép (${selectedClass.excusedSessions})`],
+                      ["PRESENT", `Có mặt (${selectedClass.presentSessions})`],
+                    ] as const
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={statusFilter === val ? "primary" : "secondary"}
+                      onClick={() => setStatusFilter(val)}
+                      style={{ padding: "5px 10px", fontSize: "12px" }}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span>
-                {l.attendance === "confirmed" ? "Đã đồng bộ" : "Chờ đồng bộ"}
-                {queued?.find((q) => q.entityId === l.id)?.lastError && (
-                  <small className="inline-error">
-                    Chưa gửi được. Bấm Thử lại ở đầu trang khi có mạng.
-                  </small>
-                )}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <h3>Lịch sử máy chủ (50 phiếu gần nhất)</h3>
-      {!history.length ? (
-        <p className="help">Chưa có lịch sử được tải.</p>
-      ) : (
-        <div className="list">
-          {history.map((h, i) => (
-            <div className="grade-row" key={i}>
-              <span>
-                {h.class_section_id}
-                <small>{h.session_date}</small>
-              </span>
-              <span>
-                {h.status === "PRESENT"
-                  ? "Có mặt"
-                  : h.status === "ABSENT"
-                    ? "Vắng"
-                    : h.status}
-              </span>
-            </div>
-          ))}
-        </div>
+
+              {visibleSessions.length === 0 ? (
+                <div className="empty">
+                  {classSessions.length === 0
+                    ? "Giảng viên chưa điểm danh buổi nào cho môn học này."
+                    : "Không có buổi học nào thuộc trạng thái đang lọc."}
+                </div>
+              ) : (
+                <div className="list">
+                  {visibleSessions.map((s) => {
+                    const dayWeek = formatSessionDayWeek(s.date, s.updatedAt);
+                    return (
+                      <div className="grade-row" key={s._id}>
+                        <div>
+                          <b>{s.session}</b>{" "}
+                          <span className="help">({s.periods} tiết)</span>
+                          <small>
+                            {dayWeek}
+                            {s.note ? ` · ${s.note}` : ""}
+                          </small>
+                        </div>
+                        <span
+                          style={{
+                            padding: "3px 10px",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            fontWeight: 500,
+                            border:
+                              s.status === "ABSENT"
+                                ? "1px solid var(--danger)"
+                                : s.status === "EXCUSED"
+                                  ? "1px solid var(--warning-border)"
+                                  : "1px solid var(--border)",
+                            background:
+                              s.status === "ABSENT"
+                                ? "#2A151B"
+                                : s.status === "EXCUSED"
+                                  ? "var(--warning-soft)"
+                                  : "var(--bg)",
+                            color:
+                              s.status === "ABSENT"
+                                ? "var(--danger)"
+                                : s.status === "EXCUSED"
+                                  ? "var(--warning)"
+                                  : "var(--primary)",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {s.status === "ABSENT"
+                            ? `Vắng không phép (${s.periods} tiết)`
+                            : s.status === "EXCUSED"
+                              ? `Vắng có phép (${s.periods} tiết)`
+                              : "Có mặt"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          );
+        })()
       )}
     </section>
   );

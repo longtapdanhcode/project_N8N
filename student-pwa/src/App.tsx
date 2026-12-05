@@ -238,8 +238,8 @@ export function App({ session }: { session?: PortalSession }) {
           <div className="notice">
             <WifiOff />
             <span>
-              Bạn đang ngoại tuyến. Điểm danh sẽ được lưu và gửi khi có mạng trở
-              lại.
+              Bạn đang ngoại tuyến. Dữ liệu đã lưu gần nhất vẫn xem được trên
+              thiết bị.
             </span>
           </div>
         )}

@@ -7,6 +7,7 @@ import type {
 } from "@/types";
 import {
   getClassAttendanceRoster,
+  getGradeSubjects,
   saveClassAttendanceSession,
 } from "@/lib/api";
 import {
@@ -28,6 +29,8 @@ interface ClassRollCallModalProps {
   onSaved: (summary: {
     classId: string;
     session: string;
+    subject?: string;
+    periods?: number;
     presentCount: number;
     absentCount: number;
     excusedCount: number;
@@ -55,6 +58,9 @@ export function ClassRollCallModal({
   const [selectedClass, setSelectedClass] = useState(
     initialClassId || classList[0] || "",
   );
+  const [subjectName, setSubjectName] = useState("");
+  const [periods, setPeriods] = useState(2);
+  const [subjectSuggestions, setSubjectSuggestions] = useState<string[]>([]);
   const [sessionName, setSessionName] = useState("");
   const [sessionDate, setSessionDate] = useState(() =>
     new Date().toISOString().slice(0, 10),
@@ -84,6 +90,20 @@ export function ClassRollCallModal({
     } else {
       dialogRef.current?.close();
     }
+  }, [open]);
+
+  // Load subject suggestions when modal opens
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    getGradeSubjects()
+      .then((list) => {
+        if (!cancelled) setSubjectSuggestions(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   // Load class roster whenever modal is open and class changes
@@ -127,7 +147,11 @@ export function ClassRollCallModal({
     setLoading(true);
     setError(null);
     try {
-      const data = await getClassAttendanceRoster(selectedClass, existingSession);
+      const data = await getClassAttendanceRoster(
+        selectedClass,
+        existingSession,
+        subjectName.trim() || undefined,
+      );
       setRoster(data);
       const next: Record<string, SessionAttendanceStatus> = {};
       for (const s of data.students) {
@@ -168,6 +192,8 @@ export function ClassRollCallModal({
       const result = await saveClassAttendanceSession({
         classId: selectedClass,
         session: sessionName.trim(),
+        subject: subjectName.trim() || undefined,
+        periods,
         date: sessionDate,
         entries: roster.students.map((s) => ({
           studentId: s.studentId,
@@ -177,6 +203,8 @@ export function ClassRollCallModal({
       onSaved({
         classId: result.classId,
         session: result.session,
+        subject: result.subject,
+        periods: result.periods,
         presentCount: result.presentCount,
         absentCount: result.absentCount,
         excusedCount: result.excusedCount,
@@ -234,7 +262,55 @@ export function ClassRollCallModal({
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Class / Session / Date controls */}
+        {/* Class / Subject / Periods / Session / Date controls */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--muted)]">Môn học / Học phần *</span>
+            <input
+              type="text"
+              required
+              list="rollcall-subject-options"
+              maxLength={150}
+              value={subjectName}
+              onChange={(e) => setSubjectName(e.target.value)}
+              placeholder="VD: Lập trình Web, Cơ sở dữ liệu..."
+              className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+            />
+            <datalist id="rollcall-subject-options">
+              {Array.from(
+                new Set([
+                  ...(roster?.subjects ?? []),
+                  ...subjectSuggestions,
+                  "Lập trình Web",
+                  "Cơ sở dữ liệu",
+                  "Mạng máy tính",
+                  "Kiến trúc phần mềm & Thiết kế hệ thống",
+                  "Khai phá dữ liệu & Học máy ứng dụng",
+                  "Trí tuệ nhân tạo nâng cao",
+                ]),
+              ).map((subj) => (
+                <option key={subj} value={subj} />
+              ))}
+            </datalist>
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--muted)]">Số tiết / buổi</span>
+            <select
+              value={periods}
+              onChange={(e) => setPeriods(Number(e.target.value) || 2)}
+              disabled={saving}
+              className="h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 font-mono text-xs text-[var(--text)] focus:border-[var(--primary)] focus:outline-none cursor-pointer"
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n} tiết
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="flex flex-col gap-1">
             <span className="text-[11px] text-[var(--muted)]">Lớp học</span>

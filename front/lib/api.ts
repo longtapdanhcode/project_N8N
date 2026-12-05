@@ -468,9 +468,11 @@ export async function deleteGrade(
 export async function getClassAttendanceRoster(
   classId: string,
   session?: string,
+  subject?: string,
 ): Promise<ClassRosterResponse> {
   const params = new URLSearchParams({ classId });
   if (session?.trim()) params.set('session', session.trim());
+  if (subject?.trim()) params.set('subject', subject.trim());
   const response = await apiFetch(
     `${BACKEND_BASE_URL}/attendance/class-roster?${params.toString()}`,
     { cache: 'no-store' },
@@ -482,11 +484,13 @@ export async function getClassAttendanceRoster(
 }
 
 /**
- * Lưu điểm danh một buổi học theo lớp (tự động cập nhật số lượt vắng & cảnh báo Điều 14).
+ * Lưu điểm danh một buổi học theo lớp & môn học (tự động cập nhật số tiết/buổi vắng & cảnh báo Điều 14).
  */
 export async function saveClassAttendanceSession(payload: {
   classId: string;
   session: string;
+  subject?: string;
+  periods?: number;
   date?: string;
   entries: Array<{
     studentId: string;
@@ -497,6 +501,8 @@ export async function saveClassAttendanceSession(payload: {
   success: boolean;
   classId: string;
   session: string;
+  subject?: string;
+  periods?: number;
   date: string;
   savedCount: number;
   presentCount: number;

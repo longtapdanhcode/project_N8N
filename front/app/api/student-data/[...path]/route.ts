@@ -20,6 +20,10 @@ async function handle(request: NextRequest) {
   if (subPath === "timetable" && request.method === "GET")
     return timetable(request);
   const studentId = session.studentId || session.username;
+  // Sinh viên chỉ được xem số tiết/buổi vắng theo môn của chính mình, không thể tự điểm danh.
+  if (subPath === "attendance/me" && request.method === "GET") {
+    return proxyBackend(`/attendance/student/${encodeURIComponent(studentId)}`);
+  }
   // Web Push: the device subscribes for the MSSV in the session, never one from the body.
   if (subPath === "push/vapid-public-key" && request.method === "GET")
     return proxyBackend("/push/vapid-public-key");
@@ -52,15 +56,13 @@ async function handle(request: NextRequest) {
     "assignments",
     `students/${encodeURIComponent(studentId)}`,
   ];
-  // Chỉ giảng viên có quyền duyệt trạng thái mốc (milestones); sinh viên chỉ được điền tên đề tài & mô tả.
+  // Chỉ giảng viên có quyền điểm danh và duyệt trạng thái mốc (milestones); sinh viên chỉ được xem số tiết vắng & điền tên đề tài.
   const thesisPatch = /^theses\/([^/]+)$/.exec(subPath);
   if (
     !(request.method === "GET" && allowedRead.includes(subPath)) &&
     !(
       request.method === "POST" &&
-      ["attendance/offline-sync", "course-registration/register"].includes(
-        subPath,
-      )
+      subPath === "course-registration/register"
     ) &&
     !(request.method === "PATCH" && thesisPatch)
   ) {
@@ -100,28 +102,6 @@ async function handle(request: NextRequest) {
         { status: 400 },
       );
     if (subPath === "course-registration/register") data.student_id = studentId;
-    if (subPath === "attendance/offline-sync") {
-      if (!Array.isArray(data.records))
-        return NextResponse.json(
-          { message: "Danh sách điểm danh không hợp lệ." },
-          { status: 400 },
-        );
-      // Keep queued records owned by their original account when users switch on one device.
-      if (
-        data.records.some(
-          (record: Record<string, unknown> | null) =>
-            !record || record.student_id !== studentId,
-        )
-      ) {
-        return NextResponse.json(
-          {
-            message:
-              "Phiếu điểm danh thuộc tài khoản khác. Đăng nhập đúng tài khoản để đồng bộ.",
-          },
-          { status: 403 },
-        );
-      }
-    }
     if (thesisPatch) {
       // Sinh viên chỉ được điền/cập nhật tên đề tài và mô tả, không đổi tên học phần hay trạng thái.
       const allowed: Record<string, unknown> = {};
