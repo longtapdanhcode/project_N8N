@@ -136,6 +136,7 @@ const backend = createServer(async (req, res) => {
     return send({ success: true, ack_token: "ack-fixture" });
   if (
     url.pathname === "/course-registration/register" ||
+    url.pathname === "/theses/own-thesis" ||
     url.pathname === "/theses/own-thesis/milestones/m1"
   )
     return send({ success: true });
@@ -545,6 +546,7 @@ try {
     "2026-10-16T01:00:00Z",
   );
   assert.equal(received.at(-1).headers["idempotency-key"], "fixture-id");
+  // Chỉ giảng viên có quyền duyệt mốc đồ án; sinh viên không thể tự PATCH milestones.
   for (const id of ["own-thesis", "other-thesis"]) {
     const options = {
       ...jsonPost({ status: "COMPLETED" }, student),
@@ -553,8 +555,38 @@ try {
     assert.equal(
       (await request(`/api/student-data/theses/${id}/milestones/m1`, options))
         .status,
+      404,
+    );
+  }
+  assert.equal(
+    (
+      await request("/api/teacher-data/theses/own-thesis/milestones/m1", {
+        ...jsonPost({ status: "COMPLETED", teacherFeedback: "Đạt yêu cầu" }, teacher),
+        method: "PATCH",
+      })
+    ).status,
+    200,
+  );
+  // Sinh viên chỉ được sửa tên đề tài & mô tả của đồ án mình (không đổi được tên học phần hay đồ án người khác).
+  for (const id of ["own-thesis", "other-thesis"]) {
+    const options = {
+      ...jsonPost(
+        { title: "Đề tài mới", description: "Mô tả", courseName: "FORGED" },
+        student,
+      ),
+      method: "PATCH",
+    };
+    assert.equal(
+      (await request(`/api/student-data/theses/${id}`, options)).status,
       id === "own-thesis" ? 200 : 403,
     );
+    if (id === "own-thesis") {
+      assert.equal(received.at(-1).path, "/theses/own-thesis");
+      assert.deepEqual(received.at(-1).body, {
+        title: "Đề tài mới",
+        description: "Mô tả",
+      });
+    }
   }
   for (const path of [
     "/api/student-data/timetable?from=2026-11-16&studentId=FORGED",
