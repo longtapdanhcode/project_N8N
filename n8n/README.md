@@ -1,6 +1,6 @@
 # Nối ba workflow của sinh viên với NestJS
 
-FAQ có 15 node, gồm các bước xác thực webhook. Mốc đồ án có 12 node và bài nộp có 24 node, gồm các bước chống trùng. Backend bổ sung API cho FAQ, bài nộp và mốc đồ án; ba luồng đăng ký học phần/điểm danh/cảnh báo của nhóm khác vẫn dùng API cũ.
+FAQ có 15 node, gồm các bước xác thực webhook. Mốc đồ án có 12 node và bài nộp có 24 node, gồm các bước chống trùng. Backend bổ sung API cho FAQ, bài nộp và mốc đồ án; ba luồng đăng ký học phần/điểm danh/cảnh báo của nhóm khác vẫn dùng API cũ, mỗi luồng 24 node gồm cả bước chống trùng.
 
 ## Chạy backend
 
@@ -123,8 +123,33 @@ Thiếu chỉ mục duy nhất thì workflow vẫn chạy nhưng không chặn �
 
 - **Bài nộp** đã có bộ node này. Backend gửi `X-Delivery-Id: assignment:<submissionId>` cho mọi lần BullMQ thử lại, nên lần thử lại sau khi n8n đã chấm xong chỉ nhận lại kết quả, không gọi Gemini lần nữa. Gán cùng một MongoDB credential cho 4 node: **Đánh dấu đang xử lý**, **Tìm lần gửi trước**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi**.
 - **Mốc đồ án** và **FAQ**: backend gửi mã ngẫu nhiên và không tự gửi lại, nên chưa cần.
+- **Đăng ký học phần**, **điểm danh offline** và **cảnh báo học vụ** đã có bộ node này (mỗi file 24 node). Mã chống trùng lần lượt là `course-registration:<Idempotency-Key>`, `attendance-offline-sync:<Idempotency-Key>` và `academic-warning-alert:academic-warning:<MSSV>:<ngày quét>`. Khi gọi đăng ký trực tiếp không kèm `Idempotency-Key`, backend tạo mã ngẫu nhiên: vẫn chặn được lần gửi lại tự động của backend, nhưng không chặn được hai lần bấm riêng.
 
-### Ghép vào workflow điểm danh, đăng ký học phần, cảnh báo học vụ
+### Ba workflow đăng ký học phần, điểm danh, cảnh báo học vụ
+
+Sau khi import, gán cùng một MongoDB credential cho 4 node: **Đánh dấu đang xử lý**, **Tìm lần gửi trước**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi**. Credential Postgres và Gmail giữ như cũ.
+
+Luồng xử lý:
+
+1. Sau khi kiểm tra chữ ký, **Chuẩn bị chống trùng** và **Đánh dấu đang xử lý** giữ chỗ cho mã. Sai chữ ký hoặc thiếu dữ liệu ở bước kiểm tra thì trả lỗi luôn, không ghi gì vào `n8n_deliveries`.
+2. Mã đã có thì đi nhánh **Lần trước ra sao?**: đã xong → trả đúng mã HTTP và nội dung lần đầu; đang xử lý → 409 `delivery_in_progress`; không đọc được MongoDB → 503.
+3. Mọi nhánh kết thúc (thành công, lỗi nghiệp vụ, lỗi hệ thống) đi qua **Chuẩn bị phản hồi**. Node này tính mã HTTP và nội dung giống node phản hồi cũ, rồi quyết định:
+   - Đã có tác dụng phụ (đăng ký thành công, đã ghi điểm danh, đã gửi email cảnh báo) → **Đánh dấu đã xử lý**, lưu kết quả 7 ngày.
+   - Chưa làm gì (thiếu dữ liệu, hết chỗ, lỗi cơ sở dữ liệu) → **Bỏ đánh dấu khi lỗi**, để lần gửi lại được xử lý lại. Ví dụ lớp hết chỗ thì lần gửi sau vẫn có cơ hội đăng ký khi có chỗ trống.
+
+Thay đổi hành vi so với bản trước:
+
+- Điểm danh: các bước Postgres và Code trước đây lỗi là dừng workflow (n8n trả 500). Nay chúng đi nhánh lỗi, trả 503 và bỏ đánh dấu, nên backend gửi lại được an toàn.
+- Cảnh báo học vụ: nếu email cho cố vấn đã gửi mà email cho sinh viên hoặc bước ghi nhật ký lỗi, workflow trả 200 với `partial: true` và ghi là đã xử lý. Gửi lại sẽ không gửi email cho cố vấn lần nữa. Xem thực thi lỗi trong n8n để gửi bù cho sinh viên nếu cần.
+- Đăng ký học phần: các node Postgres và Code giữ nguyên cách xử lý lỗi; email xác nhận chạy sau khi đã ghi kết quả.
+
+Kiểm thử trên n8n 2.41.7 và MongoDB tạm (cần Docker; node Postgres/Gmail được thay bằng node giả lập):
+
+```sh
+node scripts/test-n8n-dedupe.mjs
+```
+
+### Ghép vào workflow khác
 
 1. Import `templates/delivery-dedupe.json` để xem mẫu, chọn MongoDB credential cho các node MongoDB.
 2. Chỉ sao chép nhóm 12 node chống trùng vào workflow cần áp dụng. File mẫu có 18 node: 12 node chống trùng và 6 node minh họa dùng webhook, xác thực, xử lý và phản hồi riêng. Nhóm cần sao chép gồm 8 node từ **Chuẩn bị chống trùng** đến các node trả 200/409/503, cùng **Chuẩn bị đánh dấu xong**, **Đánh dấu đã xử lý**, **Bỏ đánh dấu khi lỗi** và **Trả 502 cho gửi lại**.

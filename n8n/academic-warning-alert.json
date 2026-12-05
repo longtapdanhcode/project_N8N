@@ -37,14 +37,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const s=$input.first().json;\nlet tier='NONE';\nif(s.gpa<1 || s.absent_rate>=40 || s.failed_credits>=16) tier='CRITICAL';\nelse if(s.gpa<1.5 || s.absent_rate>=30 || s.failed_credits>=12) tier='LEVEL_2';\nelse if(s.gpa<2 || s.absent_rate>=20 || s.failed_credits>=8) tier='LEVEL_1';\nif(tier!=='NONE' && ![s.advisor_email,s.student_email].every(x=>typeof x==='string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x))) throw new Error('400: Thiếu địa chỉ email nhận cảnh báo.');\nreturn [{json:{...s,warning_tier:tier,success:true,skipped:tier==='NONE'}}];"
+        "jsCode": "const s=$('2. Parse Aggregation').first().json;\nlet tier='NONE';\nif(s.gpa<1 || s.absent_rate>=40 || s.failed_credits>=16) tier='CRITICAL';\nelse if(s.gpa<1.5 || s.absent_rate>=30 || s.failed_credits>=12) tier='LEVEL_2';\nelse if(s.gpa<2 || s.absent_rate>=20 || s.failed_credits>=8) tier='LEVEL_1';\nif(tier!=='NONE' && ![s.advisor_email,s.student_email].every(x=>typeof x==='string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x))) throw new Error('400: Thiếu địa chỉ email nhận cảnh báo.');\nreturn [{json:{...s,warning_tier:tier,success:true,skipped:tier==='NONE'}}];"
       },
       "id": "fe20a611-f608-4d5a-b872-19c51cc091c2",
       "name": "3. Evaluate Risk Tier",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        432,
+        1168,
         160
       ],
       "onError": "continueErrorOutput"
@@ -127,7 +127,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        656,
+        1392,
         160
       ]
     },
@@ -140,9 +140,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        896,
+        1632,
         0
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -153,9 +154,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        896,
+        1632,
         160
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -166,9 +168,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        896,
+        1632,
         320
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -182,11 +185,12 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1168,
+        1904,
         160
       ],
       "webhookId": "29da39eb-b684-4c57-b1a9-d9f9b540d483",
-      "continueOnFail": true
+      "continueOnFail": true,
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -200,11 +204,12 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1408,
+        2144,
         160
       ],
       "webhookId": "0a5248a7-7270-4c79-9c15-69c0fd228670",
-      "continueOnFail": true
+      "continueOnFail": true,
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -220,10 +225,11 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1616,
+        2352,
         160
       ],
-      "alwaysOutputData": true
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -234,16 +240,17 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1840,
+        2576,
         160
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ $json.error ? { success:false, message: Number((String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200))) < 500 ? String(typeof $json.error === 'object' ? $json.error.message : $json.error).replace(/^\\d+:\\s*/, '') : 'Dịch vụ xử lý tạm thời không khả dụng.' } : ($json) }}",
+        "responseBody": "={{ JSON.stringify($('Chuẩn bị phản hồi').first().json.response) }}",
         "options": {
-          "responseCode": "={{ Number($json.error ? (String(typeof $json.error === 'object' ? $json.error?.message : $json.error || '').match(/^(400|401|409|503):/)?.[1] || ($json.error ? 503 : 200)) : (200)) }}"
+          "responseCode": "={{ Number($('Chuẩn bị phản hồi').first().json.responseCode) }}"
         }
       },
       "id": "f8f978a2-d2db-4c52-a3f7-d5037394331c",
@@ -251,9 +258,329 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        2064,
+        3520,
         160
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Chống trùng theo X-Delivery-Id: backend giữ nguyên mã này qua các lần gửi lại.\n// Chỉ có tác dụng khi n8n_deliveries có chỉ mục duy nhất trên deliveryId (xem n8n/README.md).\nconst SCOPE = 'academic-warning-alert';\nconst LEASE_MS = 10 * 60 * 1000; // quá hạn mà chưa xong thì coi như bỏ dở, cho xử lý lại\nconst raw = String($('1. Webhook Trigger').first().json.headers?.['x-delivery-id'] ?? '').trim();\nconst valid = /^[A-Za-z0-9:._-]{1,200}$/.test(raw);\nconst now = Date.now();\nreturn [{ json: {\n  // Thiếu mã thì dùng mã của lần chạy này: vẫn chạy, chỉ không bỏ trùng được.\n  deliveryId: SCOPE + ':' + (valid ? raw : 'no-id:' + $execution.id),\n  scope: SCOPE,\n  status: 'processing',\n  claimedAt: new Date(now).toISOString(),\n  expiresAt: new Date(now + LEASE_MS).toISOString(),\n} }];"
+      },
+      "id": "015ac5ab-7c0d-5d35-a387-d88cbe438e5e",
+      "name": "Chuẩn bị chống trùng",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "n8n_deliveries",
+        "fields": "deliveryId,scope,status,claimedAt,expiresAt",
+        "options": {
+          "dateFields": "claimedAt,expiresAt"
+        }
+      },
+      "id": "f81eb7e1-996f-55f6-829e-4b3a19de1914",
+      "name": "Đánh dấu đang xử lý",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5584d99b-b60c-534e-afb7-d82741b820e1",
+              "leftValue": "={{ !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "52304d41-9c6a-5a74-b38a-152e3d5ac24b",
+      "name": "Lần đầu nhận?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "find",
+        "collection": "n8n_deliveries",
+        "query": "={{ JSON.stringify({ deliveryId: $('Chuẩn bị chống trùng').first().json.deliveryId }) }}",
+        "options": {
+          "limit": 1
+        }
+      },
+      "id": "174629dc-6b41-5586-8cae-baec1b2d0c50",
+      "name": "Tìm lần gửi trước",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        560
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b50728cf-58a6-58b9-bcdf-951c9e41ca8e",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "506252a3-8cd6-5ccc-8103-76759b8f8a6a",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "processing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "processing"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "90bab619-51b6-55b1-81ce-542321ffcafc",
+      "name": "Lần trước ra sao?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1408,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response ?? { success: true, duplicate: true }) }}",
+        "options": {
+          "responseCode": "={{ Number($json.responseCode ?? 200) }}"
+        }
+      },
+      "id": "376fdb56-51d8-551f-b16c-14dbbf924f0f",
+      "name": "Trả kết quả lần trước",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: 'delivery_in_progress', message: 'Yêu cầu này đang được xử lý, vui lòng thử lại sau ít phút.' }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "3304abe6-f5d4-5e2c-a6d0-b24feed1beaf",
+      "name": "Trả 409 đang xử lý",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: 'dedupe_store_unavailable', message: 'Dịch vụ xử lý tạm thời không khả dụng.' }) }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "id": "dc3452f8-aaf6-5cf6-82fe-98d8358a95fd",
+      "name": "Trả 503 chưa kiểm tra được",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1648,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const errText = (e) => String(typeof e === 'object' ? e?.message : e || '');\nconst errCode = (e) => Number(errText(e).match(/^(400|401|409|503):/)?.[1] || 503);\nconst errBody = (e) => ({\n  success: false,\n  message: errCode(e) < 500 ? errText(e).replace(/^\\d+:\\s*/, '') : 'Dịch vụ xử lý tạm thời không khả dụng.',\n});\nconst j = $input.first().json;\nlet responseCode = j.error ? errCode(j.error) : 200;\nlet response = j.error ? errBody(j.error) : j;\n// Node 9 chỉ chạy khi email cho cố vấn đã gửi xong. Lỗi sau bước đó (email sinh viên,\n// ghi nhật ký) không được để bên gửi gửi lại, nếu không cố vấn nhận email hai lần.\nconst advisorEmailSent = $('9. Send Student Notice Email').isExecuted;\nif (j.error && advisorEmailSent) {\n  responseCode = 200;\n  response = {\n    success: true,\n    partial: true,\n    // first(0): hai node này nối thẳng tới đây bằng nhánh lỗi; không ghi rõ thì n8n\n    // đọc nhầm đầu ra lỗi (rỗng) thay vì đầu ra chính.\n    student_id: $('2. Parse Aggregation').first(0).json.student_id,\n    warning_tier: $('3. Evaluate Risk Tier').first(0).json.warning_tier,\n    message: 'Đã gửi email cho cố vấn nhưng bước sau lỗi: ' + errText(j.error).replace(/^\\d+:\\s*/, ''),\n  };\n}\nconst finished = response.success === true;\n// Chỉ những yêu cầu đã giữ chỗ chống trùng mới cần ghi kết quả hoặc bỏ đánh dấu.\nconst claimed = $('Đánh dấu đang xử lý').isExecuted && !$('Đánh dấu đang xử lý').first().json.error;\n// Có tác dụng phụ (ghi dữ liệu, gửi email) thì ghi kết quả để lần gửi lại nhận y nguyên.\n// Mọi trường hợp khác chưa làm gì, nên bỏ đánh dấu để lần gửi lại được xử lý lại.\nconst action = !claimed ? 'direct' : finished ? 'finish' : 'release';\nconst KEEP_MS = 7 * 24 * 60 * 60 * 1000;\nreturn [{ json: {\n  action,\n  responseCode,\n  response,\n  deliveryId: claimed ? $('Chuẩn bị chống trùng').first().json.deliveryId : null,\n  status: 'done',\n  expiresAt: new Date(Date.now() + KEEP_MS).toISOString(),\n} }];"
+      },
+      "id": "435fa998-f08d-5a26-9557-a2514843e7f2",
+      "name": "Chuẩn bị phản hồi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "01e5056d-b7d2-51ec-bbc3-78d1549ff774",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "finish",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "finish"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a5aefebb-3e93-5511-8b5a-ee05660536bd",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "release",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "release"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "f85a353f-b5ff-52ea-af9a-e5e6da99a353",
+      "name": "Cần ghi chống trùng?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3040,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "collection": "n8n_deliveries",
+        "updateKey": "deliveryId",
+        "fields": "deliveryId,status,expiresAt,response,responseCode",
+        "options": {
+          "dateFields": "expiresAt"
+        }
+      },
+      "id": "041ac831-dbc4-5199-8861-8727724a620b",
+      "name": "Đánh dấu đã xử lý",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "collection": "n8n_deliveries",
+        "query": "={{ JSON.stringify({ deliveryId: $('Chuẩn bị chống trùng').first().json.deliveryId, status: 'processing' }) }}"
+      },
+      "id": "f58d4221-e803-5de0-beda-fd7079fcbfdb",
+      "name": "Bỏ đánh dấu khi lỗi",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        320
+      ],
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -272,14 +599,14 @@
       "main": [
         [
           {
-            "node": "3. Evaluate Risk Tier",
+            "node": "Chuẩn bị chống trùng",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "12. Respond to Webhook",
+            "node": "Chuẩn bị phản hồi",
             "type": "main",
             "index": 0
           }
@@ -297,7 +624,7 @@
         ],
         [
           {
-            "node": "12. Respond to Webhook",
+            "node": "Chuẩn bị phản hồi",
             "type": "main",
             "index": 0
           }
@@ -329,7 +656,7 @@
         ],
         [
           {
-            "node": "12. Respond to Webhook",
+            "node": "Chuẩn bị phản hồi",
             "type": "main",
             "index": 0
           }
@@ -344,6 +671,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -352,6 +686,13 @@
         [
           {
             "node": "8. Send Advisor Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
             "type": "main",
             "index": 0
           }
@@ -366,6 +707,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -374,6 +722,13 @@
         [
           {
             "node": "9. Send Student Notice Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
             "type": "main",
             "index": 0
           }
@@ -388,6 +743,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -399,10 +761,158 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "11. Format Final Response": {
+      "main": [
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chuẩn bị phản hồi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn bị chống trùng": {
+      "main": [
+        [
+          {
+            "node": "Đánh dấu đang xử lý",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đánh dấu đang xử lý": {
+      "main": [
+        [
+          {
+            "node": "Lần đầu nhận?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lần đầu nhận?": {
+      "main": [
+        [
+          {
+            "node": "3. Evaluate Risk Tier",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tìm lần gửi trước",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tìm lần gửi trước": {
+      "main": [
+        [
+          {
+            "node": "Lần trước ra sao?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lần trước ra sao?": {
+      "main": [
+        [
+          {
+            "node": "Trả kết quả lần trước",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trả 409 đang xử lý",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trả 503 chưa kiểm tra được",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn bị phản hồi": {
+      "main": [
+        [
+          {
+            "node": "Cần ghi chống trùng?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cần ghi chống trùng?": {
+      "main": [
+        [
+          {
+            "node": "Đánh dấu đã xử lý",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bỏ đánh dấu khi lỗi",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đánh dấu đã xử lý": {
+      "main": [
+        [
+          {
+            "node": "12. Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bỏ đánh dấu khi lỗi": {
       "main": [
         [
           {
