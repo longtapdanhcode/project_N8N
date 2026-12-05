@@ -926,7 +926,7 @@ export function Theses({ profile }: { profile: Profile }) {
                       </div>
                     </div>
 
-                    {m.aiFeedback && (
+                    {m.status === "COMPLETED" && m.aiFeedback && (
                       <div
                         style={{
                           marginTop: "12px",

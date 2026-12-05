@@ -209,7 +209,7 @@ export function ThesisDetailModal({
                       </label>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap pl-7 leading-relaxed">
-                      {m.aiFeedback ? (
+                      {m.status === "COMPLETED" && m.aiFeedback ? (
                         <>
                           <span className="text-[var(--muted)]">Nhận xét AI: </span>
                           {m.aiFeedback}
