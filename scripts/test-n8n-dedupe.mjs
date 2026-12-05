@@ -17,7 +17,8 @@ const MOCKS = {
     "7. Check Schedule Conflict": "return [{ json: { conflict_count: 0 } }];",
     "9. Execute DB Transaction":
       "if ($('2. Verify HMAC Code').first().json.class_section_id === 'FAIL') throw new Error('db down');\n" +
-      "return [{ json: { id: 'tx-' + Math.random().toString(36).slice(2), registered_at: new Date().toISOString() } }];",
+      // registered_at mô phỏng driver Postgres đọc nhầm timestamp không múi giờ (lệch 7 giờ).
+      "return [{ json: { id: 'tx-' + Math.random().toString(36).slice(2), registered_at: '2026-12-04T23:05:05.135Z', registered_at_utc: '2026-12-05T06:05:05.135Z' } }];",
     "11. Send Confirmation Email": "return $input.all();",
   },
   "attendance-offline-sync": {
@@ -187,6 +188,8 @@ try {
   const first = await send("course-registration", reg, "reg-" + tag);
   assert.equal(first.status, 200, JSON.stringify(first));
   assert.equal(first.body.success, true);
+  assert.equal(first.body.registered_at, "2026-12-05T06:05:05.135Z");
+  assert.equal(first.body.registered_at_display, "13:05 05/12/2026");
   assert.equal(record(`course-registration:reg-${tag}`).status, "done");
   const again = await send("course-registration", reg, "reg-" + tag);
   assert.deepEqual(again, first);
