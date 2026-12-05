@@ -149,7 +149,7 @@ export function App({ session }: { session?: PortalSession }) {
     <div className="student-portal">
       <header>
         <a className="brand" href="/">
-          VKU <span>Sinh viên</span>
+          Học vụ VKU <span>Sinh viên</span>
         </a>
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <SyncStatus online={online} />
@@ -169,7 +169,6 @@ export function App({ session }: { session?: PortalSession }) {
         )}
         <div className="page-heading">
           <div>
-            <p className="workspace-label">VKU / KHÔNG GIAN HỌC TẬP</p>
             <h1>Học tập</h1>
             <p className="muted">
               MSSV <span className="separator">/</span> {profile.studentId || "Chưa có"}
@@ -297,7 +296,7 @@ export function App({ session }: { session?: PortalSession }) {
           </div>
         )}
         <footer>
-          <span>VKU · Cổng sinh viên</span>
+          <span>Học vụ VKU · Cổng sinh viên</span>
           <span>
             {USE_MOCK ? "Dữ liệu minh họa" : "Kết nối hệ thống đào tạo"}
           </span>

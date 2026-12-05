@@ -1,0 +1,45 @@
+/* Đăng nhập, hướng D: nền xanh lá, thẻ kem, nút đào. Token giống workspace.css. */
+.login {
+  --green: #0f5a3c; --green-2: #17704c; --green-3: #1f7f57; --on-green: #f6f1e6; --on-green-2: #bfd8c9;
+  --sheet: #fbf7ef; --raised: #f1eadc; --border: #ddd3bf; --text: #14231c; --muted: #56645c;
+  --peach: #ffb38a; --peach-hover: #ffc5a5; --peach-ink: #3a1a08; --danger: #b42318; --danger-soft: #fdecea;
+  min-height: 100vh; display: flex; flex-direction: column; background: var(--green); color: var(--on-green);
+  padding: 0 max(24px, calc((100vw - 1280px) / 2));
+}
+.login__top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+.login__brand { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+.login__school { color: var(--on-green-2); font-size: 14px; }
+.login__main { flex: 1; display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: stretch; padding: 16px 0 24px; }
+.login__intro { background: var(--green-2); border-radius: 28px; padding: 48px; display: flex; flex-direction: column; justify-content: flex-end; gap: 20px; }
+.login__intro h2 { font-size: 48px; font-weight: 800; line-height: 1.04; letter-spacing: -.035em; max-width: 14ch; margin: 0; }
+.login__intro p { color: var(--on-green-2); font-size: 17px; line-height: 1.6; max-width: 52ch; margin: 0; }
+.login__facts { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.login__facts li { background: var(--green); border-radius: 18px; padding: 16px; display: grid; gap: 4px; }
+.login__facts b { font-weight: 700; } .login__facts span { color: var(--on-green-2); font-size: 14px; line-height: 1.45; }
+.login__card { background: var(--sheet); color: var(--text); border-radius: 28px; padding: 40px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.login__card h1 { font-size: 32px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
+.login__hint { color: var(--muted); margin: -10px 0 4px; }
+.login__card label { display: grid; gap: 8px; font-weight: 600; font-size: 14px; }
+.login__card input { height: 50px; padding: 0 16px; border: 1px solid var(--border); border-radius: 14px; background: #fff; color: var(--text); font: inherit; font-size: 16px; font-weight: 400; transition: border-color .15s; }
+.login__card input::placeholder { color: var(--muted); }
+.login__card input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #cfe3d7; }
+.login__card input:disabled { opacity: .6; }
+.login__error { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 14px; font-weight: 500; }
+.login__submit { height: 52px; border: 0; border-radius: 999px; background: var(--peach); color: var(--peach-ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; transition: background-color .15s, transform .1s; }
+.login__submit:hover { background: var(--peach-hover); }
+.login__submit:active { transform: scale(.99); }
+.login__submit:disabled { opacity: .65; cursor: wait; }
+.login__submit:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+.login__help { color: var(--muted); font-size: 13px; margin: 0; }
+.login__footer { color: var(--on-green-2); font-size: 12px; padding: 0 0 20px; }
+@media (max-width: 960px) {
+  .login__main { grid-template-columns: minmax(0, 1fr); }
+  .login__card { order: -1; }
+  .login__intro { padding: 28px; } .login__intro h2 { font-size: 34px; }
+  .login__facts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .login { padding: 0 12px; } .login__school { display: none; }
+  .login__card { padding: 28px 20px; border-radius: 22px; } .login__intro { border-radius: 22px; padding: 24px 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .login * { transition: none !important; } }

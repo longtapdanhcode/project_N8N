@@ -127,7 +127,7 @@ export function StudentAttendanceModal({
       </dl>
 
       {summary.status === "PROHIBITED" && (
-        <p className="mb-4 flex items-start gap-2 rounded-md border border-[var(--danger)] bg-[#2A151B] p-3 text-xs text-[var(--danger)]">
+        <p className="mb-4 flex items-start gap-2 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] p-3 text-xs text-[var(--danger)]">
           <TriangleAlert className="mt-0.5 h-4 w-4 flex-shrink-0" strokeWidth={1.5} />
           <span>
             Sinh viên đã vắng quá 20% tổng số buổi ({summary.absentSessions}/{summary.totalSessions} buổi), thuộc diện cấm thi theo Điều 14.

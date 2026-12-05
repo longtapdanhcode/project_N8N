@@ -2,9 +2,9 @@ import { submissionStatus } from "@/lib/submission-status";
 import type { Submission } from "@/types";
 
 const TONE_CLASS = {
-  done: "border-[#25515c] bg-[var(--primary-soft)] text-[var(--primary)]",
+  done: "border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary)]",
   pending: "border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]",
-  error: "border-[#59323e] bg-[#301e28] text-[var(--danger)]",
+  error: "border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]",
 };
 
 /** Huy hiệu trạng thái: luôn có chữ, màu chỉ để nhận nhanh. */

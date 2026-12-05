@@ -66,7 +66,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
         <button
           onClick={() => handlePageChange(1)}
           disabled={page <= 1 || isPending}
-          className="p-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="p-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           aria-label="Trang đầu"
         >
           <ChevronsLeft className="w-3.5 h-3.5" />
@@ -76,7 +76,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
         <button
           onClick={() => handlePageChange(page - 1)}
           disabled={page <= 1 || isPending}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5" />
           <span>Trước</span>
@@ -87,7 +87,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
           <>
             <button
               onClick={() => handlePageChange(1)}
-              className="w-8 h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] tabular-nums font-medium cursor-pointer"
+              className="w-8 h-8 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] tabular-nums font-medium cursor-pointer"
             >
               1
             </button>
@@ -102,9 +102,9 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
             disabled={isPending}
             aria-label={`Trang ${num}`}
             aria-current={num === page ? 'page' : undefined}
-            className={`w-8 h-8 rounded-md text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+            className={`w-8 h-8 rounded-full text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
               num === page
-                ? 'border border-[var(--primary)] bg-[var(--primary)] text-[#071216]'
+                ? 'border border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
                 : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)]'
             }`}
           >
@@ -117,7 +117,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
             {rangeEnd < totalPages - 1 && <span className="px-1 text-[var(--muted)]">...</span>}
             <button
               onClick={() => handlePageChange(totalPages)}
-              className="w-8 h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] tabular-nums font-medium cursor-pointer"
+              className="w-8 h-8 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] tabular-nums font-medium cursor-pointer"
             >
               {totalPages}
             </button>
@@ -128,7 +128,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
         <button
           onClick={() => handlePageChange(page + 1)}
           disabled={page >= totalPages || isPending}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors cursor-pointer"
         >
           <span>Sau</span>
           <ChevronRight className="w-3.5 h-3.5" />
@@ -138,7 +138,7 @@ export const DataTablePagination: React.FC<DataTablePaginationProps> = ({
         <button
           onClick={() => handlePageChange(totalPages)}
           disabled={page >= totalPages || isPending}
-          className="p-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          className="p-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--primary-soft)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           aria-label="Trang cuối"
         >
           <ChevronsRight className="w-3.5 h-3.5" />

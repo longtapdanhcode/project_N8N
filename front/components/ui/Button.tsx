@@ -20,26 +20,26 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-md border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:pointer-events-none select-none cursor-pointer';
+    'inline-flex items-center justify-center font-semibold rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-50 disabled:pointer-events-none select-none cursor-pointer';
 
   const sizeStyles = {
-    sm: 'text-xs min-h-8 px-3 gap-1.5',
-    md: 'text-sm min-h-10 px-4 gap-2',
+    sm: 'text-[13px] min-h-9 px-3.5 gap-1.5',
+    md: 'text-sm min-h-10 px-5 gap-2',
     lg: 'text-base min-h-11 px-5 gap-2.5',
   };
 
-  // Một màu nhấn (cyan); đỏ chỉ cho thao tác xóa/nguy hiểm.
+  // Hướng D: xanh lá cho hành động chính, đỏ chỉ cho thao tác xóa/nguy hiểm.
   const variantStyles = {
     primary:
-      'border-[var(--primary)] bg-[var(--primary)] text-[#071216] hover:border-[var(--primary-hover)] hover:bg-[var(--primary-hover)]',
+      'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)] hover:border-[var(--primary-hover)] hover:bg-[var(--primary-hover)]',
     secondary:
-      'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)]',
+      'border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--primary-border)] hover:bg-[var(--primary-soft)]',
     outline:
       'border-[var(--border)] bg-transparent text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)]',
     ghost:
-      'border-transparent bg-transparent text-[var(--muted)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary)]',
+      'border-transparent bg-transparent text-[var(--text)] hover:bg-[var(--raised)]',
     danger:
-      'border-[#59323e] bg-[#301e28] text-[var(--danger)] hover:border-[var(--danger)]',
+      'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)] hover:border-[var(--danger)]',
     white:
       'border-[var(--border)] bg-[var(--surface)] text-[var(--primary)] hover:border-[var(--primary)] hover:bg-[var(--primary-soft)]',
   };

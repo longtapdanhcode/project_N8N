@@ -125,7 +125,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
   );
 
   return (
-    <div className="flex flex-col sm:flex-row gap-3 items-center justify-between p-3.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg mb-4 text-xs">
+    <div className="flex flex-col sm:flex-row gap-3 items-center justify-between p-3 bg-[var(--surface)] border border-[var(--border)] rounded-2xl mb-4 text-xs">
       {/* Left: Search input with debounce */}
       <div className="relative w-full sm:w-80">
         <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)] pointer-events-none">
@@ -140,7 +140,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full bg-[var(--bg)] hover:border-[var(--primary)] text-[var(--text)] placeholder:text-[var(--muted)] text-xs rounded-md border border-[var(--border)] hover:border-[var(--primary)] focus:border-[var(--primary)] pl-9 pr-8 py-2 outline-none transition-colors"
+          className="w-full bg-[var(--bg)] hover:border-[var(--primary)] text-[var(--text)] placeholder:text-[var(--muted)] text-sm rounded-full border border-[var(--border)] hover:border-[var(--primary)] focus:border-[var(--primary)] pl-9 pr-8 py-2 outline-none transition-colors"
         />
         {searchValue && (
           <button
@@ -159,7 +159,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           <select
             value={currentClass}
             onChange={(e) => handleClassChange(e.target.value)}
-            className="bg-[var(--bg)] text-[var(--text)] text-xs border border-[var(--border)] rounded-md px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+            className="bg-[var(--bg)] text-[var(--text)] text-sm border border-[var(--border)] rounded-full px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
           >
             <option value="">Tất cả lớp sinh hoạt</option>
             {classList.map((cls) => (
@@ -175,7 +175,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
             value={currentSubject}
             onChange={(e) => handleSubjectChange(e.target.value)}
             aria-label="Lọc theo môn học"
-            className="max-w-56 bg-[var(--bg)] text-[var(--text)] text-xs border border-[var(--border)] rounded-md px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+            className="max-w-56 bg-[var(--bg)] text-[var(--text)] text-sm border border-[var(--border)] rounded-full px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
           >
             <option value="">Tất cả môn học</option>
             {subjectList.map((subj) => (
@@ -190,7 +190,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           <select
             value={currentStatus}
             onChange={(e) => handleStatusChange(e.target.value)}
-            className="bg-[var(--bg)] text-[var(--text)] text-xs border border-[var(--border)] rounded-md px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
+            className="bg-[var(--bg)] text-[var(--text)] text-sm border border-[var(--border)] rounded-full px-3 py-2 outline-none focus:border-[var(--primary)] hover:border-[var(--primary)] transition-colors cursor-pointer"
           >
             <option value="">Tất cả trạng thái</option>
             {statusOptions.map((opt) => (
@@ -204,7 +204,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
         {hasActiveFilters && (
           <button
             onClick={handleClearFilters}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)] border border-[var(--border)] text-xs font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[var(--muted)] hover:text-[var(--primary)] hover:bg-[var(--primary-soft)] border border-[var(--border)] text-xs font-medium transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span>Xóa lọc</span>
@@ -217,7 +217,7 @@ export const DataTableToolbar: React.FC<DataTableToolbarProps> = ({
           <button
             type="button"
             onClick={onExport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--surface)] hover:bg-[var(--primary-soft)] text-[var(--text)] hover:text-[var(--primary)] border border-[var(--border)] text-xs font-medium transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--surface)] hover:bg-[var(--primary-soft)] text-[var(--text)] hover:text-[var(--primary)] border border-[var(--border)] text-xs font-medium transition-colors cursor-pointer"
             title="Xuất dữ liệu ra file CSV tương thích Excel"
           >
             <Download className="w-3.5 h-3.5 text-[var(--muted)]" />

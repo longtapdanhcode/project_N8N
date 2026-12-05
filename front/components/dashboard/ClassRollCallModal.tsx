@@ -388,7 +388,7 @@ export function ClassRollCallModal({
                               value === "PRESENT"
                                 ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
                                 : value === "ABSENT"
-                                  ? "border-[var(--danger)] bg-[#2A151B] text-[var(--danger)]"
+                                  ? "border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]"
                                   : "border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]";
                             return (
                               <button
