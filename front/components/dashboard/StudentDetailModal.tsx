@@ -9,6 +9,7 @@ import { TriangleAlert, X } from 'lucide-react';
 interface StudentDetailModalProps {
   student: Student | null;
   onClose: () => void;
+  showGradesLink?: boolean;
 }
 
 const STUDENT_STATUS: Record<StudentStatus, { label: string; variant: BadgeProps['variant'] }> = {
@@ -33,7 +34,11 @@ export function attendanceLabel(s: Pick<Student, 'examProhibited' | 'attendanceW
 
 const ICON = { className: 'h-4 w-4 flex-shrink-0', strokeWidth: 1.5 } as const;
 
-export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({ student, onClose }) => {
+export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
+  student,
+  onClose,
+  showGradesLink = true,
+}) => {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -207,13 +212,15 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({ student,
           Tạo hồ sơ <span className="tabular-nums">{new Date(student.createdAt).toLocaleDateString('vi-VN')}</span>
         </span>
         <div className="flex items-center gap-2">
-          <Link
-            href={`/teacher/grades?search=${encodeURIComponent(student.studentId)}`}
-            onClick={onClose}
-            className="inline-flex min-h-10 items-center rounded-md border border-[var(--primary)] bg-[var(--primary-soft)] px-4 text-xs font-medium text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--bg)]"
-          >
-            Xem &amp; sửa điểm môn học
-          </Link>
+          {showGradesLink && (
+            <Link
+              href={`/teacher/grades?search=${encodeURIComponent(student.studentId)}`}
+              onClick={onClose}
+              className="inline-flex min-h-10 items-center rounded-md border border-[var(--primary)] bg-[var(--primary-soft)] px-4 text-xs font-medium text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--bg)]"
+            >
+              Xem &amp; sửa điểm môn học
+            </Link>
+          )}
           <button
             onClick={onClose}
             className="min-h-10 cursor-pointer rounded-md border border-[var(--border)] px-4 text-xs font-medium hover:border-[var(--primary)] hover:text-[var(--primary)]"
