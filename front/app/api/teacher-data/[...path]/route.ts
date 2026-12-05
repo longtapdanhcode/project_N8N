@@ -12,6 +12,7 @@ const allowedRead = [
   /^attendance\/(records|history|class-roster)$/,
   /^attendance\/student\/[^/]+$/,
   /^theses$/,
+  /^theses\/[^/]+\/files\/(outline|report)$/,
   /^courses$/,
   /^class-sections$/,
   /^documents$/,
@@ -27,14 +28,17 @@ const allowedWrite: Record<string, RegExp[]> = {
     /^grades$/,
     /^attendance\/class-session$/,
     /^assignments$/,
+    /^theses$/,
+    /^theses\/[^/]+\/files\/(outline|report)\/evaluate$/,
   ],
   PATCH: [
+    /^theses\/[^/]+$/,
     /^theses\/[^/]+\/milestones\/[^/]+$/,
     /^submissions\/[^/]+\/review$/,
     /^grades\/[^/]+$/,
     /^assignments\/[^/]+$/,
   ],
-  DELETE: [/^grades\/[^/]+$/, /^assignments\/[^/]+$/],
+  DELETE: [/^grades\/[^/]+$/, /^assignments\/[^/]+$/, /^theses\/[^/]+$/],
 };
 
 async function handle(request: NextRequest) {
@@ -63,7 +67,11 @@ async function handle(request: NextRequest) {
         `Đã nạp nhiều tài liệu trong một giờ. Vui lòng thử lại sau ${waitText(wait)}.`,
       );
   }
-  if (request.method === "GET" && /^submissions\/[^/]+\/file$/.test(subPath)) {
+  if (
+    request.method === "GET" &&
+    (/^submissions\/[^/]+\/file$/.test(subPath) ||
+      /^theses\/[^/]+\/files\/(outline|report)$/.test(subPath))
+  ) {
     try {
       const response = await backendFetch(`/${subPath}`, {
         cache: "no-store",
@@ -80,7 +88,7 @@ async function handle(request: NextRequest) {
       return new Response(buf, { status: response.status, headers: resHeaders });
     } catch {
       return NextResponse.json(
-        { message: "Không tải được tệp bài nộp từ backend." },
+        { message: "Không tải được tệp đính kèm từ backend." },
         { status: 502 },
       );
     }
@@ -113,6 +121,24 @@ async function handle(request: NextRequest) {
     body = JSON.stringify({
       ...(payload as Record<string, unknown>),
       createdBy: session.name || session.username,
+    });
+  } else if (request.method === "POST" && subPath === "theses") {
+    const payload = await request.json().catch(() => null);
+    if (!payload || typeof payload !== "object") {
+      return NextResponse.json(
+        { message: "Dữ liệu tạo đồ án không hợp lệ." },
+        { status: 400 },
+      );
+    }
+    const raw = payload as Record<string, unknown>;
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify({
+      ...raw,
+      advisorId: session.username,
+      advisorName:
+        typeof raw.advisorName === "string" && raw.advisorName.trim()
+          ? raw.advisorName.trim()
+          : session.name || session.username,
     });
   } else if (request.method !== "GET" && request.method !== "DELETE") {
     // Forward the raw body so multipart uploads keep their boundary.

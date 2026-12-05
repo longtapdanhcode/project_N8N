@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { ColumnDef } from '@tanstack/react-table';
 import { Thesis } from '@/types';
 import { DataTable, DataTableToolbar } from '@/components/table';
 import { Badge } from '@/components/ui/Badge';
 import { ThesisDetailModal } from '@/components/dashboard/ThesisDetailModal';
+import { CreateThesisModal } from '@/components/dashboard/CreateThesisModal';
 import { Toast } from '@/components/ui/Toast';
 import { exportThesesToCSV } from '@/lib/export';
 import { DEFENSE_STATUS } from '@/lib/thesis-status';
-import { FileSearch } from 'lucide-react';
+import { FileSearch, Paperclip, Plus } from 'lucide-react';
 
 
 interface ProjectsTableClientProps {
@@ -27,7 +29,9 @@ export const ProjectsTableClient: React.FC<ProjectsTableClientProps> = ({
   pageSize,
   totalPages,
 }) => {
+  const router = useRouter();
   const [selectedThesis, setSelectedThesis] = useState<Thesis | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [theses, setTheses] = useState<Thesis[]>(initialData);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -48,24 +52,52 @@ export const ProjectsTableClient: React.FC<ProjectsTableClientProps> = ({
     showToast(`Đã xuất ${theses.length} đề tài của trang này ra tệp CSV.`);
   };
 
+  const handleThesisCreated = (created: Thesis) => {
+    setCreateOpen(false);
+    setTheses((prev) => [created, ...prev]);
+    showToast(
+      `Đã tạo đồ án "${created.courseName || created.title}" cho sinh viên ${created.studentId}.`,
+    );
+    router.refresh();
+  };
+
   const handleThesisUpdated = (updatedThesis: Thesis) => {
     setTheses((prev) =>
       prev.map((t) => (t._id === updatedThesis._id ? updatedThesis : t))
     );
-    showToast(`Đã cập nhật mốc của đề tài "${updatedThesis.title}".`);
+    showToast(`Đã cập nhật đồ án "${updatedThesis.title}".`);
   };
   const columns = useMemo<ColumnDef<Thesis>[]>(
     () => [
       {
         id: 'title',
         accessorKey: 'title',
-        header: 'Đề tài',
+        header: 'Học phần & Đề tài',
         cell: ({ row }) => (
           <div className="flex min-w-0 max-w-md flex-col">
-            <span className="font-semibold leading-snug text-[var(--text)]">{row.original.title}</span>
-            {row.original.department && (
-              <span className="mt-0.5 truncate text-[11px] text-[var(--muted)]">{row.original.department}</span>
+            {row.original.courseName && (
+              <span className="font-mono text-[11px] font-medium text-[var(--primary)]">
+                {row.original.courseName}
+              </span>
             )}
+            <span className="font-semibold leading-snug text-[var(--text)]">{row.original.title}</span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
+              {row.original.department && (
+                <span className="truncate">{row.original.department}</span>
+              )}
+              {row.original.outlineFile && (
+                <span className="inline-flex items-center gap-1 font-mono text-[var(--primary)]">
+                  <Paperclip className="h-3 w-3" strokeWidth={1.5} />
+                  Đề cương
+                </span>
+              )}
+              {row.original.reportFile && (
+                <span className="inline-flex items-center gap-1 font-mono text-[var(--primary)]">
+                  <Paperclip className="h-3 w-3" strokeWidth={1.5} />
+                  Báo cáo
+                </span>
+              )}
+            </div>
           </div>
         ),
       },
@@ -161,7 +193,7 @@ export const ProjectsTableClient: React.FC<ProjectsTableClientProps> = ({
       {toastMessage && <Toast message={toastMessage} />}
 
       <DataTableToolbar
-        searchPlaceholder="Tìm theo đề tài, MSSV, sinh viên hoặc GVHD"
+        searchPlaceholder="Tìm theo học phần, đề tài, MSSV, sinh viên hoặc GVHD"
         showClassFilter={false}
         showStatusFilter={true}
         statusOptions={[
@@ -170,6 +202,16 @@ export const ProjectsTableClient: React.FC<ProjectsTableClientProps> = ({
         ]}
         onExport={handleExport}
         exportLabel="Xuất CSV đề tài"
+        extraActions={
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--primary)] bg-[var(--primary-soft)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--bg)] transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Tạo đồ án cho SV</span>
+          </button>
+        }
       />
 
       <DataTable
@@ -188,6 +230,12 @@ export const ProjectsTableClient: React.FC<ProjectsTableClientProps> = ({
         thesis={selectedThesis}
         onClose={() => setSelectedThesis(null)}
         onThesisUpdated={handleThesisUpdated}
+      />
+
+      <CreateThesisModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={handleThesisCreated}
       />
     </>
   );

@@ -6,19 +6,41 @@ export interface Milestone {
   deadline: string;
   status: MilestoneStatus;
   aiFeedback?: string;
+  teacherFeedback?: string;
   submittedAt?: string;
   submissionUrl?: string;
+}
+
+export interface ThesisFileAiReview {
+  summary: string;
+  score: number;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+  evaluatedAt: string;
+}
+
+export interface ThesisFileAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  hasExtractedText?: boolean;
+  aiReview?: ThesisFileAiReview | null;
+  uploadedAt: string;
 }
 
 export interface Thesis {
   _id: string;
   title: string;
+  courseName?: string;
   description?: string;
   studentId: string;
   studentName?: string;
   advisorId?: string;
   advisorName?: string;
   department?: string;
+  outlineFile?: ThesisFileAttachment | null;
+  reportFile?: ThesisFileAttachment | null;
   milestones: Milestone[];
   progressPercent: number;
   defenseStatus?: 'NOT_ELIGIBLE' | 'ELIGIBLE' | 'DEFENDED';
