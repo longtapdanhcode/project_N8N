@@ -15,7 +15,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full flex flex-col gap-1.5">
         {label && (
-          <label htmlFor={inputId} className="text-xs font-semibold text-[var(--text)] select-none">
+          <label htmlFor={inputId} className="text-sm font-semibold text-[var(--text)] select-none">
             {label}
           </label>
         )}
@@ -28,7 +28,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
-            className={`w-full bg-[var(--bg)] text-[var(--text)] placeholder:text-[var(--muted)] text-sm rounded-md border transition-colors duration-150 py-2 ${
+            className={`w-full bg-[var(--bg)] text-[var(--text)] placeholder:text-[var(--muted)] text-sm rounded-xl border transition-colors duration-150 py-2.5 ${
               leftIcon ? 'pl-9' : 'pl-3.5'
             } ${rightIcon ? 'pr-9' : 'pr-3.5'} ${
               error

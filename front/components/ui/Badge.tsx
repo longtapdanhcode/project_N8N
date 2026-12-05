@@ -7,16 +7,16 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 /*
- * Màu theo quy tắc thiết kế: cyan cho trạng thái tốt/đang chọn, đỏ cho lỗi và cấm thi,
+ * Màu theo quy tắc thiết kế: xanh lá cho trạng thái tốt/đang chọn, đỏ cho lỗi và cấm thi,
  * vàng nhạt chỉ cho cảnh báo điểm danh. Chữ trong badge luôn nói rõ trạng thái,
  * nên không phụ thuộc vào màu.
  */
 const variantStyles = {
-  primary: 'border-[#25515c] bg-[var(--primary-soft)] text-[var(--primary)]',
-  success: 'border-[#25515c] bg-[var(--primary-soft)] text-[var(--primary)]',
+  primary: 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary)]',
+  success: 'border-[var(--primary-border)] bg-[var(--primary-soft)] text-[var(--primary)]',
   warning: 'border-[var(--warning-border)] bg-[var(--warning-soft)] text-[var(--warning)]',
-  danger: 'border-[#59323e] bg-[#301e28] text-[var(--danger)]',
-  neutral: 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]',
+  danger: 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]',
+  neutral: 'border-[var(--border)] bg-[var(--raised)] text-[var(--text)]',
 };
 
 const dotStyles = {
@@ -36,13 +36,13 @@ export const Badge: React.FC<BadgeProps> = ({
   ...props
 }) => {
   const sizeStyles = {
-    sm: 'text-[11px] px-2 py-0.5',
+    sm: 'text-xs px-2.5 py-0.5',
     md: 'text-xs px-2.5 py-0.5',
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border font-medium ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border font-semibold ${sizeStyles[size]} ${variantStyles[variant]} ${className}`}
       {...props}
     >
       {dot && <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${dotStyles[variant]}`} />}

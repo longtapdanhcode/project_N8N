@@ -19,14 +19,14 @@ export default defineConfig(({ mode }) => {
           globPatterns: ["**/*.{js,css,html,svg,png,woff,woff2}"],
         },
         manifest: {
-          name: "VKU · Cổng sinh viên",
+          name: "Học vụ VKU · Sinh viên",
           short_name: "VKU Student",
           lang: "vi",
           start_url: env.VITE_BASE_PATH || "/",
           scope: env.VITE_BASE_PATH || "/",
           display: "standalone",
-          theme_color: "#0B0F14",
-          background_color: "#0B0F14",
+          theme_color: "#0F5A3C",
+          background_color: "#0F5A3C",
           icons: [
             {
               src: `${env.VITE_BASE_PATH || "/"}icon.svg`,

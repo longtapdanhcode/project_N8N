@@ -80,10 +80,10 @@ export function DataTable<TData, TValue>({
   };
 
   return (
-    <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
       {/* Error State Banner */}
       {error && (
-        <div className="p-4 bg-[#301e28] border-b border-[#59323e] text-xs text-[var(--danger)] flex items-center gap-2">
+        <div className="p-4 bg-[var(--danger-soft)] border-b border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
@@ -93,7 +93,7 @@ export function DataTable<TData, TValue>({
       <div className="overflow-x-auto relative max-h-[calc(100vh-260px)]">
         <table className="w-full text-left text-xs border-collapse">
           {/* Sticky Header */}
-          <thead className="sticky top-0 z-10 bg-[var(--bg)] border-b border-[var(--border)] select-none">
+          <thead className="sticky top-0 z-10 bg-[var(--surface)] border-b border-[var(--border)] select-none">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
@@ -162,7 +162,7 @@ export function DataTable<TData, TValue>({
                 <tr
                   key={row.id}
                   onClick={() => onRowClick && onRowClick(row.original)}
-                  className={`hover:bg-[var(--primary-soft)] transition-colors ${
+                  className={`hover:bg-[var(--sheet)] transition-colors ${
                     onRowClick ? 'cursor-pointer' : ''
                   }`}
                 >

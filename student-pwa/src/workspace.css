@@ -1,28 +1,82 @@
-/* Keep geometry and palette aligned with front/app/workspace.css. */
-.workspace-label { font: 11px/1.6 ui-monospace, Consolas, monospace; letter-spacing: .16em; color: var(--primary); margin: 0 0 12px; }
-.student-portal { min-height: 100vh; }
-.student-portal header { padding: 16px 32px; position: sticky; top: 0; z-index: 20; }
-.student-portal main { max-width: 1440px; padding: 40px 40px 24px; margin-left: 224px; }
-.student-portal nav { position: fixed; left: 0; top: 73px; bottom: 0; width: 224px; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 32px 16px; background: var(--surface); border-right: 1px solid var(--border); border-bottom: 0; z-index: 10; }
-.student-portal nav::before { content: 'KHÔNG GIAN SINH VIÊN'; font: 10px/1.6 ui-monospace, monospace; letter-spacing: .12em; color: var(--muted); margin: 0 12px 16px; }
-.student-portal .tab { padding: 12px; border: 1px solid transparent; border-radius: 6px; text-align: left; white-space: normal; }
-.student-portal .tab.active { background: var(--primary-soft); color: var(--primary); border-color: #25515c; }
-.student-portal .tab:hover { background: var(--primary-soft); }
-.page-heading { padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-.semester, .lesson-time, .lesson-detail p { font-family: ui-monospace, Consolas, monospace; }
-.lesson { border-left: 2px solid var(--primary); }
-.lesson:hover, .grade-row:hover { background: #17232c; }
-button, a, input, textarea { transition: background-color .15s, border-color .15s; }
-.primary { color: #071216; font-weight: 600; }
-.primary:disabled { opacity: .45; color: #071216; }
-.secondary:hover { border-color: var(--primary); color: var(--primary); }
-.profile { font-size: 12px; }
-::selection { background: var(--primary); color: #071216; }
-@media(max-width:900px) {
-  .student-portal header { padding: 16px; }
-  .student-portal main { margin-left: 0; padding: 24px 20px 100px; }
-  .student-portal nav { top: auto; bottom: 0; width: 100%; flex-direction: row; padding: 8px; border-top: 1px solid var(--border); overflow-x: auto; gap: 4px; }
-  .student-portal nav::before { display: none; }
-  .student-portal .tab { flex-direction: column; flex: 1 0 76px; font-size: 11px; padding: 8px; gap: 6px; white-space: nowrap; }
+/* Hướng D "Thân thiện": khung xanh lá, nội dung trên tấm giấy kem, nút đào cho hành động chính.
+   Giữ token và hình khối giống front/app/workspace.css. */
+body { background: var(--green); }
+.student-portal { min-height: 100vh; background: var(--green); color: var(--text); }
+
+/* thanh trên */
+.student-portal header { position: sticky; top: 0; z-index: 20; min-height: 68px; padding: 0 max(24px, calc((100vw - 1120px) / 2)); background: var(--green); border: 0; color: var(--on-green); }
+.student-portal .brand { color: var(--on-green); font-size: 20px; font-weight: 800; letter-spacing: -.02em; gap: 10px; }
+.student-portal .brand span { border: 0; padding: 0; color: var(--on-green-2); font-size: 13px; font-weight: 500; }
+.student-portal .status { color: var(--on-green-2); }
+.student-portal .status.error, .student-portal .retry-link { color: #ffd2c2; }
+.student-portal header .secondary { height: 38px; min-height: 0; padding: 0 16px; border: 1px solid var(--green-3); border-radius: 999px; background: transparent; color: var(--on-green); font-weight: 500; }
+.student-portal header .secondary:hover { background: var(--green-2); color: var(--on-green); border-color: var(--green-3); }
+
+/* tấm giấy */
+.student-portal main { max-width: 1120px; margin: 8px auto 32px; padding: 32px; background: var(--sheet); border-radius: 24px; min-width: 0; }
+.page-heading { align-items: flex-end; margin-bottom: 20px; }
+.page-heading h1 { font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin: 0 0 6px; }
+.page-heading .muted { font-size: 15px; }
+.page-heading .muted, .grade-row small, .lesson-time, .semester { font-variant-numeric: tabular-nums; }
+.semester { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--raised); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.profile { font-size: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 4px 20px; }
+.profile summary { color: var(--primary); font-weight: 600; padding: 12px 0; }
+.profile[open] summary { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+
+/* điều hướng: viên thuốc trên máy tính, thanh dưới trên điện thoại */
+.student-portal nav { display: flex; gap: 6px; margin: 0 0 24px; padding: 6px; border: 0; border-radius: 999px; background: var(--raised); overflow-x: auto; scrollbar-width: none; }
+.student-portal nav::-webkit-scrollbar { display: none; }
+.student-portal .tab { height: 40px; min-height: 0; padding: 0 16px; border: 0; border-radius: 999px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.student-portal .tab svg { width: 16px; height: 16px; }
+.student-portal .tab:hover { color: var(--text); background: rgb(255 255 255 / .6); }
+.student-portal .tab.active { background: var(--green); color: var(--on-green); }
+
+/* khối nội dung */
+.list, .empty, .response, .lesson { border-radius: 16px; }
+.list { overflow: hidden; }
+.empty { background: var(--surface); }
+.grade-row:hover, .lesson:hover { background: var(--sheet); }
+.grade-row strong { font-size: 22px; font-weight: 800; color: var(--primary); }
+.lesson { border-left: 4px solid var(--primary); }
+.lesson-time, .lesson-detail p { font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; }
+.section-heading h2 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.notice { border-radius: 14px; font-size: var(--text-sm); }
+.push-toggle { border-radius: 16px; background: var(--surface); font-size: var(--text-sm); }
+.field input, .field textarea, .field select { border-radius: 12px; background: var(--surface); }
+.field input:read-only { background: var(--raised); }
+
+/* hỏi đáp: câu hỏi và trả lời dạng bong bóng */
+.faq-thread .response { background: var(--surface); }
+.faq-question { color: var(--text); font-weight: 600; }
+.response { border-color: var(--border); }
+
+/* nút */
+.primary { min-height: 40px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--peach); color: var(--peach-ink); font-size: var(--text-sm); font-weight: 700; }
+.primary:hover { background: var(--peach-hover); }
+.primary:disabled { opacity: .55; color: var(--peach-ink); }
+.secondary { min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--surface); font-weight: 600; }
+.secondary:hover { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); }
+.skeleton-list div { border-radius: 16px; background: var(--raised); }
+footer { border-top-color: var(--border); }
+
+button, a, input, textarea { transition: background-color .15s, border-color .15s, color .15s; }
+::selection { background: var(--peach); color: var(--peach-ink); }
+:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+header :focus-visible, header button:focus-visible, header a:focus-visible { outline-color: var(--peach); }
+
+@media (max-width: 900px) {
+  .student-portal header { padding: 0 16px; }
+  .student-portal main { margin: 4px 8px 0; padding: 24px 16px 112px; border-radius: 20px 20px 0 0; min-height: calc(100vh - 72px); }
+  .student-portal nav { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 30; margin: 0; padding: 6px; border-radius: 22px; background: var(--green); gap: 2px; }
+  .student-portal .tab { flex: 1 0 72px; flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0 6px; border-radius: 16px; color: var(--on-green-2); font-size: 11px; }
+  .student-portal .tab svg { width: 20px; height: 20px; }
+  .student-portal .tab:hover { background: var(--green-2); color: var(--on-green); }
+  .student-portal .tab.active { background: var(--peach); color: var(--peach-ink); }
+  .student-portal nav :focus-visible { outline-color: var(--peach); }
 }
-@media(prefers-reduced-motion:reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+@media (max-width: 540px) {
+  .student-portal .brand span { display: none; }
+  .page-heading h1 { font-size: 26px; }
+  .semester { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -12,6 +12,7 @@ import {
   Files,
   Settings,
 } from "lucide-react";
+
 const tabs = [
   ["/teacher", "Tổng quan", LayoutDashboard],
   ["/teacher/students", "Sinh viên", Users],
@@ -22,23 +23,61 @@ const tabs = [
   ["/teacher/documents", "Tài liệu", Files],
   ["/teacher/settings", "Cài đặt", Settings],
 ] as const;
+
+// Chữ cái đầu của hai từ cuối trong tên, ví dụ "ThS. Trần Quốc Huy" thành "QH".
+function initials(name: string) {
+  const words = name.replace(/^(GS|PGS|TS|ThS|CN)\.?\s*/gi, "").trim().split(/\s+/).filter(Boolean);
+  return words.slice(-2).map((w) => w[0]).join("").toUpperCase() || "GV";
+}
+
 export function DashboardShell({
   children,
   activeTitle,
+  description = "Quản lý học tập và hỗ trợ sinh viên",
 }: {
   children: ReactNode;
   activeTitle: string;
+  description?: string;
 }) {
   const path = usePathname();
   const [error, setError] = useState("");
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (alive && data && typeof data.name === "string") setName(data.name);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   return (
     <div className="teacher-portal">
       <header className="portal-header">
         <Link className="portal-brand" href="/teacher">
-          VKU <span>Giảng viên</span>
+          Học vụ VKU <span>Giảng viên</span>
         </Link>
+        <nav className="portal-tabs" aria-label="Chức năng giảng viên">
+          {tabs.map(([href, label, Icon]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={path === href ? "page" : undefined}
+            >
+              <Icon strokeWidth={1.75} aria-hidden />
+              {label}
+            </Link>
+          ))}
+        </nav>
         <div className="portal-actions">
-          <span className="portal-muted">Cổng giảng viên</span>
+          <span className="portal-avatar" title={name || "Giảng viên"} aria-hidden>
+            {initials(name)}
+          </span>
           <button
             onClick={async () => {
               try {
@@ -58,37 +97,24 @@ export function DashboardShell({
         </div>
       </header>
       <main className="portal-main">
-        <div className="portal-heading">
-          <div>
-            <p className="workspace-label">VKU / KHÔNG GIAN GIẢNG DẠY</p>
-            <h1>{activeTitle}</h1>
-            <p className="portal-muted">Quản lý học tập và hỗ trợ sinh viên</p>
+        <div className="portal-sheet">
+          <div className="portal-heading">
+            <div>
+              <h1>{activeTitle}</h1>
+              <p>{name ? `${name} · ${description}` : description}</p>
+            </div>
+            <span className="portal-term">Học kỳ I · 2026–2027</span>
           </div>
-          <span className="portal-muted">Học kỳ I · 2026–2027</span>
+          {error && (
+            <p role="alert" className="service-error">
+              {error}
+            </p>
+          )}
+          {children}
         </div>
-        <nav className="portal-tabs" aria-label="Chức năng giảng viên">
-          {tabs.map(([href, label, Icon]) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={path === href ? "page" : undefined}
-            >
-              <Icon size={18} strokeWidth={1.5} />
-              {label}
-            </Link>
-          ))}
-        </nav>
-        {error && (
-          <p role="alert" className="service-error">
-            {error}
-          </p>
-        )}
-        {children}
         <footer className="portal-footer">
-          <span>VKU · Cổng giảng viên</span>
-          <span>
-            Hệ thống đào tạo
-          </span>
+          <span>Học vụ VKU · Cổng giảng viên</span>
+          <span>Trường ĐH CNTT & TT Việt – Hàn</span>
         </footer>
       </main>
     </div>
