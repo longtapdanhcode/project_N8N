@@ -1,14 +1,26 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import type { Submission } from "@/types";
+import React, { useEffect, useRef, useState } from "react";
+import type { Submission, TeacherReview } from "@/types";
 import { SubmissionStatusBadge } from "@/components/dashboard/SubmissionStatusBadge";
 import { NO_MODEL } from "@/lib/submission-status";
-import { CircleCheck, CircleDashed, Lightbulb, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { reviewSubmission } from "@/lib/api";
+import {
+  Check,
+  CircleCheck,
+  CircleDashed,
+  Lightbulb,
+  LoaderCircle,
+  Save,
+  Sparkles,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 
 interface SubmissionDetailModalProps {
   submission: Submission | null;
   onClose: () => void;
+  onReviewed?: (submissionId: string, review: TeacherReview) => void;
 }
 
 const formatDate = (isoStr?: string) => {
@@ -52,8 +64,38 @@ function FeedbackList({
   );
 }
 
-export function SubmissionDetailModal({ submission, onClose }: SubmissionDetailModalProps) {
+export function SubmissionDetailModal({
+  submission,
+  onClose,
+  onReviewed,
+}: SubmissionDetailModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [scoreInput, setScoreInput] = useState("");
+  const [commentInput, setCommentInput] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  // Đồng bộ form khi mở bài nộp khác
+  const [trackedId, setTrackedId] = useState<string | null>(null);
+  const currentId = submission?._id ?? null;
+  if (currentId !== trackedId) {
+    setTrackedId(currentId);
+    setSaveError(null);
+    setSavedNotice(false);
+    if (submission) {
+      const initialScore =
+        submission.teacherReview?.score ??
+        (typeof submission.feedback?.score === "number"
+          ? submission.feedback.score
+          : undefined);
+      setScoreInput(initialScore !== undefined ? String(initialScore) : "");
+      setCommentInput(submission.teacherReview?.comment ?? "");
+    } else {
+      setScoreInput("");
+      setCommentInput("");
+    }
+  }
 
   useEffect(() => {
     if (submission) {
@@ -65,9 +107,37 @@ export function SubmissionDetailModal({ submission, onClose }: SubmissionDetailM
 
   if (!submission) return null;
 
-  const { status, feedback } = submission;
+  const { status, feedback, teacherReview } = submission;
   const isCompleted = status === "COMPLETED";
   const isPending = status === "PENDING" || status === "QUEUED";
+
+  const handleSaveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError(null);
+    setSavedNotice(false);
+
+    const parsed = Number(scoreInput);
+    if (!scoreInput.trim() || !Number.isFinite(parsed) || parsed < 0 || parsed > 10) {
+      setSaveError("Vui lòng nhập điểm hợp lệ trong khoảng từ 0 đến 10.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await reviewSubmission(submission._id, {
+        score: Math.round(parsed * 100) / 100,
+        comment: commentInput.trim(),
+      });
+      setSavedNotice(true);
+      onReviewed?.(submission._id, res.teacherReview);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Không lưu được điểm chốt. Vui lòng thử lại.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
   const meta: { label: string; value: React.ReactNode }[] = [
     {
       label: "Sinh viên",
@@ -204,6 +274,112 @@ export function SubmissionDetailModal({ submission, onClose }: SubmissionDetailM
               : "AI chưa chấm được bài này. Kiểm tra workflow n8n chấm bài rồi để sinh viên nộp lại."}
           </p>
         )}
+      </section>
+
+      <section className="mt-4 space-y-3 border-t border-[var(--border)] pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold">Chấm điểm &amp; chốt kết quả (Giảng viên)</h3>
+          {teacherReview ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--primary)] bg-[var(--primary-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--primary)]">
+              <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Đã chốt: {teacherReview.score}/10
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] text-[var(--muted)]">Chưa chốt điểm</span>
+          )}
+        </div>
+
+        {teacherReview && (
+          <p className="text-[11px] text-[var(--muted)]">
+            Cập nhật bởi <span className="text-[var(--text)]">{teacherReview.reviewerName || "Giảng viên"}</span>
+            {teacherReview.reviewedAt ? (
+              <>
+                {" "}lúc{" "}
+                <span className="font-mono tabular-nums">{formatDate(teacherReview.reviewedAt)}</span>
+              </>
+            ) : null}
+          </p>
+        )}
+
+        <form onSubmit={handleSaveReview} className="space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-[var(--muted)]">Điểm chốt (thang 0 – 10)</span>
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={0.1}
+                required
+                value={scoreInput}
+                onChange={(e) => {
+                  setScoreInput(e.target.value);
+                  setSavedNotice(false);
+                }}
+                placeholder="VD: 8.5"
+                className="h-9 w-32 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 font-mono text-xs tabular-nums text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+              />
+            </label>
+
+            {isCompleted && typeof feedback?.score === "number" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setScoreInput(String(feedback.score));
+                  setSavedNotice(false);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs text-[var(--text)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--primary)]" strokeWidth={1.5} />
+                <span>Dùng điểm AI ({feedback.score}/10)</span>
+              </button>
+            )}
+          </div>
+
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[var(--muted)]">Nhận xét giảng viên (tùy chọn)</span>
+            <textarea
+              rows={3}
+              maxLength={5000}
+              value={commentInput}
+              onChange={(e) => {
+                setCommentInput(e.target.value);
+                setSavedNotice(false);
+              }}
+              placeholder="Ghi chú lý do điều chỉnh điểm hoặc nhận xét bổ sung cho sinh viên..."
+              className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] p-2.5 text-xs leading-relaxed text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--primary)] focus:outline-none"
+            />
+          </label>
+
+          {saveError && (
+            <p role="alert" className="flex items-center gap-1.5 text-xs text-[var(--danger)]">
+              <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.5} />
+              <span>{saveError}</span>
+            </p>
+          )}
+
+          {savedNotice && !saveError && (
+            <p role="status" className="flex items-center gap-1.5 text-xs text-[var(--primary)]">
+              <CircleCheck className="h-3.5 w-3.5 flex-shrink-0" strokeWidth={1.5} />
+              <span>Đã lưu điểm chốt của giảng viên.</span>
+            </p>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-[var(--primary)] bg-[var(--primary-soft)] px-4 text-xs font-medium text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--bg)] disabled:opacity-60 cursor-pointer"
+            >
+              {saving ? (
+                <LoaderCircle className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
+              )}
+              <span>{saving ? "Đang lưu..." : teacherReview ? "Cập nhật điểm chốt" : "Lưu điểm chốt"}</span>
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="mt-4 space-y-2 border-t border-[var(--border)] pt-4">

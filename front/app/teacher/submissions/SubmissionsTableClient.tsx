@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { Submission } from "@/types";
+import { Submission, TeacherReview } from "@/types";
 import { DataTable, DataTableToolbar } from "@/components/table";
 import { SubmissionStatusBadge } from "@/components/dashboard/SubmissionStatusBadge";
 import { SUBMISSION_STATUS_FILTERS } from "@/lib/submission-status";
@@ -39,6 +39,18 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleReviewed = (submissionId: string, review: TeacherReview) => {
+    setSubmissions((prev) =>
+      prev.map((item) =>
+        item._id === submissionId ? { ...item, teacherReview: review } : item,
+      ),
+    );
+    setSelectedSubmission((prev) =>
+      prev && prev._id === submissionId ? { ...prev, teacherReview: review } : prev,
+    );
+    showToast(`Đã chốt điểm ${review.score}/10 cho bài nộp.`);
   };
 
   const handleExport = () => {
@@ -121,15 +133,23 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
       {
         id: "status",
         accessorKey: "status",
-        header: "Trạng thái AI",
+        header: "Chấm điểm",
         cell: ({ row }) => {
-          const score = row.original.feedback?.score;
+          const aiScore = row.original.feedback?.score;
+          const teacherScore = row.original.teacherReview?.score;
           return (
-            <div className="flex items-center gap-2">
-              <SubmissionStatusBadge status={row.original.status} />
-              {row.original.status === "COMPLETED" && typeof score === "number" && (
-                <span className="font-mono text-xs font-semibold tabular-nums text-[var(--primary)]">
-                  {score}/10
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <SubmissionStatusBadge status={row.original.status} />
+                {row.original.status === "COMPLETED" && typeof aiScore === "number" && (
+                  <span className="font-mono text-xs tabular-nums text-[var(--muted)]">
+                    AI {aiScore}/10
+                  </span>
+                )}
+              </div>
+              {typeof teacherScore === "number" && (
+                <span className="inline-flex w-fit items-center gap-1 rounded border border-[var(--primary)] bg-[var(--primary-soft)] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--primary)]">
+                  Chốt: {teacherScore}/10
                 </span>
               )}
             </div>
@@ -198,6 +218,7 @@ export const SubmissionsTableClient: React.FC<SubmissionsTableClientProps> = ({
       <SubmissionDetailModal
         submission={selectedSubmission}
         onClose={() => setSelectedSubmission(null)}
+        onReviewed={handleReviewed}
       />
     </>
   );

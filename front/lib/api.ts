@@ -6,6 +6,8 @@ import {
   PaginatedResult, 
   FilterOptions, 
   MilestoneStatus,
+  GradeEntry,
+  TeacherReview,
 } from '../types';
 import { BACKEND_URL, withPortalKey } from './backend';
 
@@ -308,5 +310,138 @@ export async function scanAcademicWarnings(limit = 1): Promise<AcademicWarningSc
     throw new Error(`Quét cảnh báo học vụ thất bại (${response.status} ${response.statusText})`);
   }
 
+  return await response.json();
+}
+
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  if (body?.message) {
+    return Array.isArray(body.message) ? body.message.join(', ') : String(body.message);
+  }
+  return fallback;
+}
+
+/**
+ * Giảng viên chốt hoặc sửa điểm cho một bài nộp sinh viên.
+ */
+export async function reviewSubmission(
+  submissionId: string,
+  payload: { score: number; comment?: string },
+): Promise<{ success: boolean; submissionId: string; teacherReview: TeacherReview }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/submissions/${encodeURIComponent(submissionId)}/review`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không lưu được điểm chốt của giảng viên.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Danh sách bảng điểm môn học cho giảng viên (có tìm kiếm, lọc môn/lớp/trạng thái, phân trang).
+ */
+export async function getGradesList(options: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  subject?: string;
+  classId?: string;
+  status?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+} = {}): Promise<PaginatedResult<GradeEntry>> {
+  const params = new URLSearchParams();
+  if (options.page) params.set('page', String(options.page));
+  if (options.pageSize) params.set('pageSize', String(options.pageSize));
+  if (options.search?.trim()) params.set('search', options.search.trim());
+  if (options.subject?.trim()) params.set('subject', options.subject.trim());
+  if (options.classId?.trim()) params.set('classId', options.classId.trim());
+  if (options.status && options.status !== 'ALL') params.set('status', options.status);
+  if (options.sortBy) params.set('sortBy', options.sortBy);
+  if (options.sortOrder) params.set('sortOrder', options.sortOrder);
+
+  const response = await apiFetch(`${BACKEND_BASE_URL}/grades?${params.toString()}`, {
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không tải được bảng điểm môn học.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Danh sách các môn học đang có trong bảng điểm.
+ */
+export async function getGradeSubjects(): Promise<string[]> {
+  try {
+    const response = await apiFetch(`${BACKEND_BASE_URL}/grades/subjects`, {
+      cache: 'no-store',
+    });
+    if (response.ok) return await response.json();
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+/**
+ * Thêm mới hoặc cập nhật điểm môn học cho sinh viên (tự động tính lại GPA thang 4.0).
+ */
+export async function upsertGrade(payload: {
+  studentId: string;
+  subject: string;
+  score: number;
+  credits: number;
+}): Promise<{ success: boolean; action: 'created' | 'updated'; grade: GradeEntry }> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/grades`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không lưu được điểm môn học.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Cập nhật một bản ghi điểm theo ID.
+ */
+export async function updateGrade(
+  id: string,
+  payload: { score?: number; credits?: number; subject?: string },
+): Promise<{ success: boolean; grade: GradeEntry }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/grades/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không cập nhật được điểm môn học.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Xóa một bản ghi điểm theo ID.
+ */
+export async function deleteGrade(
+  id: string,
+): Promise<{ success: boolean; deletedId: string; studentId: string; studentGpa: number }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/grades/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không xóa được bản ghi điểm.'));
+  }
   return await response.json();
 }

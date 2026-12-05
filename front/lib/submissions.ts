@@ -28,6 +28,12 @@ interface BackendSubmission {
     weaknesses: string[];
     suggestions: string[];
   } | null;
+  teacherReview?: {
+    score: number;
+    comment?: string;
+    reviewerName?: string;
+    reviewedAt: string | null;
+  } | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -90,6 +96,14 @@ export async function fetchSubmissions(
             strengths: doc.feedback.strengths,
             weaknesses: doc.feedback.weaknesses,
             suggestions: doc.feedback.suggestions,
+          }
+        : undefined,
+      teacherReview: doc.teacherReview
+        ? {
+            score: doc.teacherReview.score,
+            comment: doc.teacherReview.comment ?? "",
+            reviewerName: doc.teacherReview.reviewerName ?? "Giảng viên",
+            reviewedAt: doc.teacherReview.reviewedAt ?? "",
           }
         : undefined,
       createdAt: doc.createdAt ?? "",

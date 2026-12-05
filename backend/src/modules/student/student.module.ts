@@ -5,6 +5,8 @@ import { Thesis, ThesisSchema } from '../thesis/schemas/thesis.schema';
 import { GradeRecord, GradeRecordSchema, AttendanceRecord, AttendanceRecordSchema } from '../academic-warning/schemas/student-warning.schema';
 import { StudentService } from './student.service';
 import { StudentController, DashboardController } from './student.controller';
+import { GradeService } from './grade.service';
+import { GradeController } from './grade.controller';
 
 @Module({
   imports: [
@@ -15,8 +17,8 @@ import { StudentController, DashboardController } from './student.controller';
       { name: AttendanceRecord.name, schema: AttendanceRecordSchema },
     ]),
   ],
-  controllers: [StudentController, DashboardController],
-  providers: [StudentService],
-  exports: [StudentService],
+  controllers: [StudentController, DashboardController, GradeController],
+  providers: [StudentService, GradeService],
+  exports: [StudentService, GradeService],
 })
 export class StudentModule {}

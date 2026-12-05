@@ -14,13 +14,21 @@ const allowedRead = [
   /^courses$/,
   /^class-sections$/,
   /^documents$/,
+  /^grades$/,
+  /^grades\/subjects$/,
 ];
 const allowedWrite: Record<string, RegExp[]> = {
   POST: [
     /^documents\/ingest-(text|file)$/,
     /^academic-warning\/scan$/,
+    /^grades$/,
   ],
-  PATCH: [/^theses\/[^/]+\/milestones\/[^/]+$/],
+  PATCH: [
+    /^theses\/[^/]+\/milestones\/[^/]+$/,
+    /^submissions\/[^/]+\/review$/,
+    /^grades\/[^/]+$/,
+  ],
+  DELETE: [/^grades\/[^/]+$/],
 };
 
 async function handle(request: NextRequest) {
@@ -50,8 +58,22 @@ async function handle(request: NextRequest) {
       );
   }
   const headers = new Headers();
-  let body: ArrayBuffer | undefined;
-  if (request.method !== "GET") {
+  let body: BodyInit | undefined;
+  if (request.method === "PATCH" && /^submissions\/[^/]+\/review$/.test(subPath)) {
+    // Gắn tên giảng viên từ phiên đã xác thực thay vì tin dữ liệu từ trình duyệt.
+    const payload = await request.json().catch(() => null);
+    if (!payload || typeof payload !== "object") {
+      return NextResponse.json(
+        { message: "Dữ liệu chấm điểm không hợp lệ." },
+        { status: 400 },
+      );
+    }
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify({
+      ...(payload as Record<string, unknown>),
+      reviewerName: session.name || session.username,
+    });
+  } else if (request.method !== "GET" && request.method !== "DELETE") {
     // Forward the raw body so multipart uploads keep their boundary.
     const contentType = request.headers.get("content-type");
     if (contentType) headers.set("Content-Type", contentType);
@@ -63,4 +85,4 @@ async function handle(request: NextRequest) {
     ...(body === undefined ? {} : { body }),
   });
 }
-export { handle as GET, handle as POST, handle as PATCH };
+export { handle as GET, handle as POST, handle as PATCH, handle as DELETE };

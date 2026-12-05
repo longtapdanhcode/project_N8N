@@ -8,12 +8,14 @@ import {
   CalendarCheck2,
   BookOpenCheck,
   ClipboardList,
+  GraduationCap,
   Files,
   Settings,
 } from "lucide-react";
 const tabs = [
   ["/teacher", "Tổng quan", LayoutDashboard],
   ["/teacher/students", "Sinh viên", Users],
+  ["/teacher/grades", "Bảng điểm", GraduationCap],
   ["/teacher/attendance", "Điểm danh", CalendarCheck2],
   ["/teacher/projects", "Đồ án", BookOpenCheck],
   ["/teacher/submissions", "Bài tập", ClipboardList],

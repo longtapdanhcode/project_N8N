@@ -94,6 +94,7 @@ export class SubmissionService {
       submissionId: id,
       status: doc.status,
       feedback: doc.feedback,
+      teacherReview: doc.teacherReview ?? null,
       notification: doc.notification,
     };
   }
@@ -148,6 +149,57 @@ export class SubmissionService {
       },
     );
     return { success: true, submissionId: id };
+  }
+
+  async reviewSubmission(id: string, body: any) {
+    const rawScore = Number(body?.score);
+    if (!Number.isFinite(rawScore) || rawScore < 0 || rawScore > 10) {
+      throw new BadRequestException('Điểm chốt phải nằm trong khoảng 0 đến 10');
+    }
+    const score = Math.round(rawScore * 100) / 100;
+
+    let comment = '';
+    if (body?.comment !== undefined && body?.comment !== null) {
+      if (typeof body.comment !== 'string' || body.comment.length > 5000) {
+        throw new BadRequestException(
+          'Nhận xét giảng viên phải là chuỗi tối đa 5000 ký tự',
+        );
+      }
+      comment = body.comment.trim();
+    }
+
+    let reviewerName = 'Giảng viên';
+    if (body?.reviewerName !== undefined && body?.reviewerName !== null) {
+      if (
+        typeof body.reviewerName !== 'string' ||
+        body.reviewerName.length > 200
+      ) {
+        throw new BadRequestException('Tên giảng viên không hợp lệ');
+      }
+      if (body.reviewerName.trim()) {
+        reviewerName = body.reviewerName.trim();
+      }
+    }
+
+    await this.find(id);
+    const reviewedAt = new Date();
+    const teacherReview = {
+      score,
+      comment,
+      reviewerName,
+      reviewedAt,
+    };
+
+    await this.model.updateOne({ _id: id }, { $set: { teacherReview } });
+
+    return {
+      success: true,
+      submissionId: id,
+      teacherReview: {
+        ...teacherReview,
+        reviewedAt: reviewedAt.toISOString(),
+      },
+    };
   }
 
   async notify(body: any) {

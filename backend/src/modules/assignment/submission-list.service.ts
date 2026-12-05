@@ -134,6 +134,21 @@ export class SubmissionListService {
                 suggestions: strings(doc.feedback.suggestions),
               }
             : null,
+          teacherReview:
+            doc.teacherReview && typeof doc.teacherReview.score === 'number'
+              ? {
+                  score: doc.teacherReview.score,
+                  comment:
+                    typeof doc.teacherReview.comment === 'string'
+                      ? doc.teacherReview.comment
+                      : '',
+                  reviewerName:
+                    typeof doc.teacherReview.reviewerName === 'string'
+                      ? doc.teacherReview.reviewerName
+                      : 'Giảng viên',
+                  reviewedAt: iso(doc.teacherReview.reviewedAt),
+                }
+              : null,
           createdAt: iso(doc.createdAt),
           updatedAt: iso(doc.updatedAt),
         })),
