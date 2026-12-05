@@ -131,10 +131,39 @@ export interface Feedback {
   weaknesses: string[];
   suggestions: string[];
 }
+export interface TeacherReview {
+  score: number;
+  comment?: string;
+  reviewerName?: string;
+  reviewedAt?: string;
+}
+export interface SubmissionAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+export interface AssignedTask {
+  _id: string;
+  title: string;
+  description: string;
+  courseName: string;
+  classId: string;
+  criteria: string[];
+  dueDate: string;
+  allowLate: boolean;
+  isPastDue: boolean;
+  createdBy: string;
+}
 export interface SubmissionResult {
   submissionId: string;
   status: string;
-  feedback?: Feedback;
+  feedback?: Feedback | null;
+  teacherReview?: TeacherReview | null;
+  attachment?: SubmissionAttachment | null;
+  submittedLate?: boolean;
+  assignmentId?: string;
+  courseName?: string;
+  createdAt?: string;
 }
 export interface SubmissionReceipt extends SubmissionResult {
   readToken: string;
@@ -191,8 +220,17 @@ export const askFAQ = (
     },
     130_000,
   );
+export const getAssignedTasks = () =>
+  request<{ data: AssignedTask[]; total: number }>(apiUrl("assignments"));
+
+export const getMySubmissions = () =>
+  request<{ data: (SubmissionResult & { title: string; studentId: string })[] }>(
+    apiUrl("submissions"),
+  );
+
 export const submitAssignment = (body: {
   studentId: string;
+  assignmentId?: string;
   assignmentTitle: string;
   content: string;
   criteria: string[];
@@ -202,6 +240,45 @@ export const submitAssignment = (body: {
     { method: "POST", body: JSON.stringify(body) },
     30_000,
   );
+
+export async function submitAssignmentFile(payload: {
+  studentId: string;
+  assignmentId?: string;
+  assignmentTitle?: string;
+  file: File;
+  content?: string;
+  criteria?: string[];
+}): Promise<SubmissionReceipt> {
+  const MAX_BYTES = 10 * 1024 * 1024;
+  if (payload.file.size > MAX_BYTES) {
+    throw new Error("Tệp vượt quá giới hạn tối đa 10 MB.");
+  }
+  const form = new FormData();
+  form.set("file", payload.file, payload.file.name);
+  form.set("studentId", payload.studentId);
+  if (payload.assignmentId) form.set("assignmentId", payload.assignmentId);
+  if (payload.assignmentTitle) form.set("assignmentTitle", payload.assignmentTitle);
+  if (payload.content?.trim()) form.set("content", payload.content.trim());
+  if (payload.criteria?.length) {
+    form.set("criteria", JSON.stringify(payload.criteria));
+  }
+
+  const response = await fetch(apiUrl("submissions"), {
+    method: "POST",
+    body: form,
+    credentials: "same-origin",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(
+      Array.isArray(err.message)
+        ? err.message.join(", ")
+        : err.message || `Nộp tệp thất bại (${response.status})`,
+    );
+  }
+  return (await response.json()) as SubmissionReceipt;
+}
 export const getSubmission = (receipt: SubmissionReceipt) =>
   request<SubmissionResult>(
     apiUrl(`submissions/${encodeURIComponent(receipt.submissionId)}`),

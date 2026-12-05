@@ -7,10 +7,16 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { InternalApiGuard } from '../webhook/internal-api.guard';
 import { SkipPortalKey } from '../auth/portal-key.guard';
+import { MAX_UPLOAD_BYTES } from '../document/file-text';
 import { SubmissionService } from './submission.service';
 import { PushService } from '../push/push.service';
 import { SubmissionListService } from './submission-list.service';
@@ -29,9 +35,39 @@ export class SubmissionController {
     return this.listService.list(query);
   }
 
+  /** Danh sách bài đã nộp của một sinh viên (BFF sinh viên tự khóa studentId theo phiên). */
+  @Get('mine')
+  mine(@Query('studentId') studentId: string) {
+    return this.service.listForStudent(studentId);
+  }
+
   @Post()
   submit(@Body() body: unknown) {
     return this.service.submit(body);
+  }
+
+  /** Nộp 1 tệp bài tập (tối đa 10 MB), trích văn bản gửi AI đánh giá và lưu tệp gốc cho giảng viên. */
+  @Post('file')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }),
+  )
+  submitFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: unknown,
+  ) {
+    return this.service.submitFile(file, body);
+  }
+
+  /** Tải tệp đính kèm bài nộp cho giảng viên xem lại. */
+  @Get(':id/file')
+  async downloadFile(@Param('id') id: string, @Res() res: Response) {
+    const file = await this.service.getAttachmentFile(id);
+    res.setHeader('Content-Type', file.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    );
+    res.send(file.buffer);
   }
 
   @Get(':id')

@@ -14,11 +14,20 @@ const SORT_COLUMNS: Record<string, string> = {
 interface BackendSubmission {
   _id: string;
   submissionId: string;
+  assignmentId?: string | null;
+  courseName?: string | null;
   studentId: string;
   studentName: string | null;
   assignmentTitle: string;
   content: string;
   criteria: string[];
+  dueDate?: string | null;
+  submittedLate?: boolean;
+  attachment?: {
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  } | null;
   status: Submission["status"];
   model: string | null;
   feedback: {
@@ -82,11 +91,16 @@ export async function fetchSubmissions(
     data: (body.data as BackendSubmission[]).map((doc) => ({
       _id: doc._id,
       submissionId: doc.submissionId,
+      assignmentId: doc.assignmentId ?? undefined,
+      courseName: doc.courseName ?? undefined,
       studentId: doc.studentId,
       studentName: doc.studentName ?? "Chưa có họ tên",
       assignmentTitle: doc.assignmentTitle,
       content: doc.content,
       criteria: doc.criteria,
+      dueDate: doc.dueDate ?? undefined,
+      submittedLate: Boolean(doc.submittedLate),
+      attachment: doc.attachment ?? undefined,
       status: doc.status,
       model: doc.model ?? undefined,
       feedback: doc.feedback

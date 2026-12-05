@@ -174,19 +174,45 @@ export interface TeacherReview {
   reviewedAt: string;
 }
 
+export interface SubmissionAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface Submission {
   _id: string;
   submissionId?: string;
+  assignmentId?: string;
   studentId: string;
   studentName?: string;
   courseName?: string;
   assignmentTitle: string;
   content: string;
   criteria?: string[];
+  dueDate?: string;
+  submittedLate?: boolean;
+  attachment?: SubmissionAttachment;
   status: 'QUEUED' | 'PENDING' | 'COMPLETED' | 'FAILED' | 'QUEUE_FAILED';
   model?: string;
   feedback?: SubmissionFeedback;
   teacherReview?: TeacherReview;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssignmentItem {
+  _id: string;
+  title: string;
+  description: string;
+  courseName: string;
+  classId: string;
+  criteria: string[];
+  dueDate: string;
+  allowLate: boolean;
+  isPastDue: boolean;
+  createdBy: string;
+  submissionCount: number;
   createdAt: string;
   updatedAt: string;
 }

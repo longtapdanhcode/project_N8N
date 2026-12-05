@@ -12,6 +12,7 @@ import {
   ClassRosterResponse,
   SessionAttendanceStatus,
   StudentAttendanceDetail,
+  AssignmentItem,
 } from '../types';
 import { BACKEND_URL, withPortalKey } from './backend';
 
@@ -514,6 +515,96 @@ export async function getStudentAttendanceDetail(
   );
   if (!response.ok) {
     throw new Error(await readErrorMessage(response, 'Không tải được lịch sử điểm danh sinh viên.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Danh sách bài tập giảng viên đã giao.
+ */
+export async function getAssignments(options: {
+  classId?: string;
+  status?: string;
+} = {}): Promise<{ data: AssignmentItem[]; total: number }> {
+  const params = new URLSearchParams();
+  if (options.classId?.trim()) params.set('classId', options.classId.trim());
+  if (options.status && options.status !== 'ALL') params.set('status', options.status);
+  try {
+    const response = await apiFetch(
+      `${BACKEND_BASE_URL}/assignments${params.size ? `?${params}` : ''}`,
+      { cache: 'no-store' },
+    );
+    if (response.ok) return await response.json();
+  } catch {
+    return { data: [], total: 0 };
+  }
+  return { data: [], total: 0 };
+}
+
+/**
+ * Giảng viên tạo bài tập mới với thời hạn nộp và tiêu chí chấm AI.
+ */
+export async function createAssignment(payload: {
+  title: string;
+  description: string;
+  courseName?: string;
+  classId?: string;
+  criteria: string[];
+  dueDate: string;
+  allowLate?: boolean;
+}): Promise<{ success: boolean; assignment: AssignmentItem }> {
+  const response = await apiFetch(`${BACKEND_BASE_URL}/assignments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không giao được bài tập mới.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên cập nhật bài tập đã giao (hạn nộp, tiêu chí, mô tả).
+ */
+export async function updateAssignment(
+  id: string,
+  payload: {
+    title?: string;
+    description?: string;
+    courseName?: string;
+    classId?: string;
+    criteria?: string[];
+    dueDate?: string;
+    allowLate?: boolean;
+  },
+): Promise<{ success: boolean; assignment: AssignmentItem }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/assignments/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không cập nhật được bài tập.'));
+  }
+  return await response.json();
+}
+
+/**
+ * Giảng viên xóa bài tập đã giao.
+ */
+export async function deleteAssignment(
+  id: string,
+): Promise<{ success: boolean; deletedId: string }> {
+  const response = await apiFetch(
+    `${BACKEND_BASE_URL}/assignments/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response, 'Không xóa được bài tập.'));
   }
   return await response.json();
 }
