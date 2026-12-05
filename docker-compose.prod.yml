@@ -1,0 +1,26 @@
+# Bổ sung cho máy chủ public. Luôn dùng kèm một trong hai file trong deploy/:
+#
+#   VPS có IP công khai (Caddy tự xin HTTPS):
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f deploy/compose.https.yml up -d --build
+#   Máy sau NAT hoặc không muốn mở cổng (Cloudflare Tunnel):
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f deploy/compose.tunnel.yml up -d --build
+#
+# Cần Docker Compose 2.24 trở lên (dùng !reset). Hướng dẫn đầy đủ: deploy/README.md.
+
+services:
+  # Không mở cổng 3000 ra máy. Docker ghi luật iptables vượt qua UFW, nên nếu để
+  # "3000:3000" thì cổng lộ ra Internet qua HTTP thường dù tường lửa đã chặn.
+  # Caddy gọi cổng qua mạng Docker.
+  vku-portal:
+    ports: !reset []
+    environment:
+      # Cổng chỉ nhận request qua Caddy, và Caddy ghi lại X-Forwarded-For bằng IP thật,
+      # nên giới hạn đăng nhập theo IP dùng được header này.
+      TRUST_PROXY: "true"
+
+  # Workflow chỉ cần module crypto (kiểm tra HMAC). Trình soạn n8n vẫn chỉ mở trên
+  # 127.0.0.1 của máy chủ; vào bằng SSH tunnel.
+  vku-n8n:
+    environment:
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      NODE_FUNCTION_ALLOW_EXTERNAL: ""

@@ -1,0 +1,25 @@
+# Đường dẫn tương đối tính từ thư mục gốc repo (thư mục của file compose đầu tiên).
+# VPS có IP công khai: Caddy mở cổng 80/443 và tự xin, gia hạn chứng chỉ Let's Encrypt.
+# Trước khi chạy: bản ghi DNS A của APP_DOMAIN trỏ về IP máy chủ, tường lửa mở 80 và 443.
+
+services:
+  caddy:
+    image: caddy:2.11.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Đặt APP_DOMAIN trong .env, ví dụ app.vkuai.id.vn}
+    volumes:
+      - ./deploy/Caddyfile.https:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      vku-portal:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:
