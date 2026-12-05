@@ -11,7 +11,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Đặt APP_DOMAIN trong .env, ví dụ app.vkuai.id.vn}
+      APP_DOMAIN: ${APP_DOMAIN:?Đặt APP_DOMAIN trong .env, ví dụ app.gtavi.id.vn}
     volumes:
       - ./deploy/Caddyfile.https:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

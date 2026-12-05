@@ -19,11 +19,13 @@ Hai cách dùng chung `docker-compose.prod.yml`. File này:
 - bật `TRUST_PROXY` cho giới hạn đăng nhập theo IP;
 - chỉ cho Code node của n8n dùng module `crypto`.
 
+Chạy trên máy cá nhân bật 24/7 (máy Windows dùng WSL 2) thì làm theo [HUONG-DAN-MAY-WINDOWS.md](HUONG-DAN-MAY-WINDOWS.md), không cần các mục 1–4 bên dưới.
+
 ## Yêu cầu
 
 - Ubuntu 24.04, 2 vCPU, **4 GB RAM** (build Next.js dễ hết bộ nhớ với 2 GB), 40 GB SSD trở lên, thêm swap 2–4 GB.
 - Docker Engine và Docker Compose 2.24 trở lên.
-- Tên miền, ví dụ `vkuai.id.vn`, ứng dụng chạy ở `app.vkuai.id.vn`.
+- Tên miền, ví dụ `gtavi.id.vn`, ứng dụng chạy ở `app.gtavi.id.vn`.
 
 ## 1. Chuẩn bị máy chủ
 
@@ -49,8 +51,8 @@ chmod 600 .env backend/.env
 
 Sinh mỗi khóa một giá trị riêng bằng `openssl rand -hex 48`.
 
-- `.env`: `AUTH_SESSION_SECRET`, `PORTAL_API_KEY`, `WEBHOOK_SECRET` (khóa mới), `N8N_INTERNAL_API_KEY`, `APP_DOMAIN=app.vkuai.id.vn`. Dùng Tunnel thì thêm `CLOUDFLARE_TUNNEL_TOKEN`.
-- `backend/.env`: Gemini, Supabase, VAPID (`VAPID_SUBJECT=https://app.vkuai.id.vn` hoặc `mailto:` hộp thư quản trị), `TIMETABLE_PERIODS`, `PORTAL_API_KEY` giống `.env`.
+- `.env`: `AUTH_SESSION_SECRET`, `PORTAL_API_KEY`, `WEBHOOK_SECRET` (khóa mới), `N8N_INTERNAL_API_KEY`, `APP_DOMAIN=app.gtavi.id.vn`. Dùng Tunnel thì thêm `CLOUDFLARE_TUNNEL_TOKEN`.
+- `backend/.env`: Gemini, Supabase, VAPID (`VAPID_SUBJECT=https://app.gtavi.id.vn` hoặc `mailto:` hộp thư quản trị), `TIMETABLE_PERIODS`, `PORTAL_API_KEY` giống `.env`.
 
 ## 3. Chạy
 
@@ -69,7 +71,7 @@ Chờ dòng `certificate obtained successfully`. Nếu tên miền đã dùng Cl
 
 1. Chuyển nameserver của tên miền sang Cloudflare.
 2. Cloudflare Zero Trust → Networks → Tunnels → tạo tunnel loại cloudflared, chép token vào `CLOUDFLARE_TUNNEL_TOKEN`.
-3. Thêm Public Hostname: `app.vkuai.id.vn` → dịch vụ `HTTP`, địa chỉ `caddy:80`.
+3. Thêm Public Hostname: `app.gtavi.id.vn` → dịch vụ `HTTP`, địa chỉ `caddy:80`.
 4. Chạy:
 
 ```sh
@@ -107,7 +109,7 @@ Mỗi lần thêm, sửa hoặc xóa một dòng trong bảng `students` của S
 3. Trong Supabase → SQL Editor, tạo 2 secret Vault (thay giá trị thật, không lưu vào file):
 
    ```sql
-   select vault.create_secret('https://app.vkuai.id.vn/api/v1/internal/sync/supabase-student', 'vku_sync_url');
+   select vault.create_secret('https://app.gtavi.id.vn/api/v1/internal/sync/supabase-student', 'vku_sync_url');
    select vault.create_secret('<giá trị SUPABASE_WEBHOOK_SECRET>', 'vku_sync_secret');
    ```
 
@@ -148,3 +150,9 @@ Cập nhật mã nguồn:
 git pull
 docker compose up -d --build   # đã đặt COMPOSE_FILE như mục 3
 ```
+
+## Máy cá nhân chạy 24/7
+
+Máy Windows có Ubuntu trong WSL 2: làm theo [HUONG-DAN-MAY-WINDOWS.md](HUONG-DAN-MAY-WINDOWS.md), từ tạo Cloudflare Tunnel, chuyển dữ liệu bằng `deploy/handover-export.sh` và `deploy/handover-import.sh`, đến vận hành và gỡ lỗi.
+
+Máy Linux hoặc macOS làm theo cùng các bước, chỉ khác: bỏ phần WSL; Linux cài Docker Engine và chạy `sudo systemctl enable docker`, `sudo systemctl mask sleep.target suspend.target hibernate.target`; macOS bật *Prevent automatic sleeping when the display is off* và *Start up automatically after a power failure* trong System Settings → Energy.

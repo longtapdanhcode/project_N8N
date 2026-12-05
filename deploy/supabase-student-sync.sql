@@ -4,7 +4,7 @@
 --   1. backend/.env trên máy chủ có SUPABASE_WEBHOOK_SECRET (32 ký tự trở lên);
 --   2. Caddyfile đang dùng đã bỏ ghi chú khối handle /api/v1/internal/sync/*;
 --   3. đã tạo 2 secret trong Vault (Project Settings → Vault, hoặc chạy lệnh dưới):
---        select vault.create_secret('https://app.vkuai.id.vn/api/v1/internal/sync/supabase-student', 'vku_sync_url');
+--        select vault.create_secret('https://app.gtavi.id.vn/api/v1/internal/sync/supabase-student', 'vku_sync_url');
 --        select vault.create_secret('<giá trị SUPABASE_WEBHOOK_SECRET>', 'vku_sync_secret');
 --      Không ghi khóa vào file này hay commit nó.
 --
