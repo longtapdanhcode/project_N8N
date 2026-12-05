@@ -190,7 +190,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({ student,
                       {ms.label}
                     </Badge>
                   </div>
-                  {m.aiFeedback && (
+                  {m.status === "COMPLETED" && m.aiFeedback && (
                     <p className="mt-1 pl-7 text-[11px] leading-relaxed text-[var(--muted)]">
                       <span className="text-[var(--text)]">Nhận xét AI:</span> {m.aiFeedback}
                     </p>
